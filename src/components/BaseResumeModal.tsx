@@ -59,18 +59,18 @@ export function BaseResumeModal({
         const normalized = normalizeResumeData(JSON.parse(text));
         setJsonText(JSON.stringify(normalized, null, 2));
         setTab("json");
-        setNotice(`Loaded structured JSON from ${file.name}. Review and click Save Base Resume.`);
+        setNotice(`Loaded structured JSON from ${file.name}. Review and tap Save Base Resume.`);
       } else if (lower.endsWith(".pdf")) {
         const extracted = await extractTextFromPdfFile(file);
         if (!extracted) {
           throw new Error("No selectable text found in that PDF. Please paste plain text instead.");
         }
         setRawText(extracted);
-        setNotice(`Extracted text from ${file.name}. Click "Parse into Base JSON" to structure it.`);
+        setNotice(`Extracted text from ${file.name}. Tap "Parse into Base JSON" to structure it.`);
       } else {
         const text = await file.text();
         setRawText(text);
-        setNotice(`Loaded text from ${file.name}. Click "Parse into Base JSON" to structure it.`);
+        setNotice(`Loaded text from ${file.name}. Tap "Parse into Base JSON" to structure it.`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read file.");
@@ -92,7 +92,7 @@ export function BaseResumeModal({
       const { resume } = await parseResumeText(rawText, sessionApiKey);
       setJsonText(JSON.stringify(resume, null, 2));
       setTab("json");
-      setNotice("Parsed successfully into the locked schema. Review and click Save Base Resume.");
+      setNotice("Parsed successfully into the locked schema. Review and tap Save Base Resume.");
     } catch (err: unknown) {
       const code =
         err && typeof err === "object" && "code" in err ? String(err.code) : "";
@@ -121,69 +121,68 @@ export function BaseResumeModal({
     setError(null);
     setJsonText(JSON.stringify(SAMPLE_BASE_RESUME, null, 2));
     setTab("json");
-    setNotice("Loaded sample base resume JSON. Click Save Base Resume to apply.");
+    setNotice("Loaded sample base resume JSON. Tap Save Base Resume to apply.");
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="base-resume-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#DFDCD4] bg-[#FDFCFA] shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-[#DFDCD4] bg-[#FDFCFA] shadow-2xl sm:rounded-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#E8E5DD] px-6 py-4">
-          <div>
+        <div className="flex items-start justify-between gap-3 border-b border-[#E8E5DD] px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="min-w-0">
             <h2
               id="base-resume-modal-title"
               className="text-base font-semibold text-[#161615]"
             >
               Base Resume Setup
             </h2>
-            <p className="text-xs text-[#6B6860]">
+            <p className="mt-0.5 text-xs text-[#6B6860]">
               Saved locally in your browser (<span className="font-mono-code">localStorage</span>).
-              Editable anytime as your experience grows.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#6B6860] transition hover:bg-[#F1EFEA] hover:text-[#161615]"
+            className="shrink-0 rounded-lg p-1.5 text-[#6B6860] transition hover:bg-[#F1EFEA] hover:text-[#161615]"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex items-center justify-between border-b border-[#E8E5DD] bg-[#F7F6F2] px-6 py-2">
+        {/* Mobile-friendly Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E5DD] bg-[#F7F6F2] px-4 py-2 sm:px-6">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               id="base-tab-import"
               onClick={() => setTab("import")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition sm:px-3 ${
                 tab === "import"
                   ? "bg-white text-[#161615] shadow-xs ring-1 ring-black/8"
                   : "text-[#6B6860] hover:text-[#161615]"
               }`}
             >
-              <FileText className="h-3.5 w-3.5" />
-              Paste / Upload Resume
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              <span>Paste / Upload</span>
             </button>
             <button
               type="button"
               id="base-tab-json"
               onClick={() => setTab("json")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition sm:px-3 ${
                 tab === "json"
                   ? "bg-white text-[#161615] shadow-xs ring-1 ring-black/8"
                   : "text-[#6B6860] hover:text-[#161615]"
               }`}
             >
-              <Code2 className="h-3.5 w-3.5" />
-              Base JSON Editor
+              <Code2 className="h-3.5 w-3.5 shrink-0" />
+              <span>JSON Editor</span>
             </button>
           </div>
 
@@ -191,14 +190,14 @@ export function BaseResumeModal({
             type="button"
             id="load-sample-base-btn"
             onClick={handleUseSample}
-            className="text-xs font-medium text-[#1B4332] underline-offset-4 hover:underline"
+            className="text-xs font-medium text-[#1B4332] whitespace-nowrap underline-offset-4 hover:underline"
           >
-            Load Sample Resume
+            Load Sample
           </button>
         </div>
 
         {/* Body */}
-        <div className="studio-scroll flex-1 overflow-y-auto p-6">
+        <div className="studio-scroll flex-1 overflow-y-auto p-4 sm:p-6">
           {error ? (
             <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
@@ -215,12 +214,12 @@ export function BaseResumeModal({
 
           {tab === "import" ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#D3CFC4] bg-[#F8F7F3] px-4 py-3">
-                <div className="text-xs text-[#57544E]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#D3CFC4] bg-[#F8F7F3] px-3.5 py-3">
+                <div className="min-w-0 flex-1 text-xs text-[#57544E]">
                   <span className="font-medium text-[#161615]">Upload a file</span> (.pdf, .txt,
                   .md, or .json) or paste your resume text below.
                 </div>
-                <div>
+                <div className="shrink-0">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -255,9 +254,9 @@ export function BaseResumeModal({
                   id="raw-resume-input"
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
-                  rows={12}
+                  rows={9}
                   placeholder="Paste your existing resume text here (plain text copy-paste works best)..."
-                  className="studio-scroll w-full rounded-xl border border-[#DDDAD1] bg-white px-3.5 py-3 text-sm leading-relaxed text-[#161615] placeholder:text-[#9A968C] focus:border-[#1B4332] focus:outline-none focus:ring-2 focus:ring-[#1B4332]/15"
+                  className="studio-scroll w-full rounded-xl border border-[#DDDAD1] bg-white px-3.5 py-3 text-base leading-relaxed text-[#161615] placeholder:text-[#9A968C] focus:border-[#1B4332] focus:outline-none focus:ring-2 focus:ring-[#1B4332]/15 sm:text-sm"
                 />
               </div>
 
@@ -267,7 +266,7 @@ export function BaseResumeModal({
                   id="parse-resume-ai-btn"
                   onClick={() => void handleParseWithAi()}
                   disabled={isParsing || rawText.trim().length < 30}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1B4332] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:py-2"
                 >
                   {isParsing ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -280,30 +279,28 @@ export function BaseResumeModal({
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-[#6B6860]">
-                <span>
-                  Schema: <span className="font-mono-code">header</span>,{" "}
-                  <span className="font-mono-code">summary</span>,{" "}
-                  <span className="font-mono-code">experience[]</span>,{" "}
-                  <span className="font-mono-code">skills[]</span>,{" "}
-                  <span className="font-mono-code">education[]</span>,{" "}
-                  <span className="font-mono-code">projects_or_certs[]</span>
-                </span>
+              <div className="text-[11px] leading-relaxed text-[#6B6860]">
+                Schema: <span className="font-mono-code">header</span>,{" "}
+                <span className="font-mono-code">summary</span>,{" "}
+                <span className="font-mono-code">experience[]</span>,{" "}
+                <span className="font-mono-code">skills[]</span>,{" "}
+                <span className="font-mono-code">education[]</span>,{" "}
+                <span className="font-mono-code">projects_or_certs[]</span>
               </div>
               <textarea
                 id="base-resume-json-textarea"
                 value={jsonText}
                 onChange={(e) => setJsonText(e.target.value)}
-                rows={16}
+                rows={13}
                 spellCheck={false}
-                className="studio-scroll font-mono-code w-full rounded-xl border border-[#DDDAD1] bg-[#FAFAF8] p-3.5 text-xs leading-relaxed text-[#161615] focus:border-[#1B4332] focus:outline-none focus:ring-2 focus:ring-[#1B4332]/15"
+                className="studio-scroll font-mono-code w-full rounded-xl border border-[#DDDAD1] bg-[#FAFAF8] p-3 text-sm leading-relaxed text-[#161615] focus:border-[#1B4332] focus:outline-none focus:ring-2 focus:ring-[#1B4332]/15 sm:p-3.5 sm:text-xs"
               />
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-[#E8E5DD] bg-[#F7F6F2] px-6 py-3.5">
+        <div className="flex items-center justify-between gap-2 border-t border-[#E8E5DD] bg-[#F7F6F2] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-3.5">
           <button
             type="button"
             onClick={onClose}

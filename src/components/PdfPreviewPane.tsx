@@ -19,7 +19,9 @@ interface PdfPreviewPaneProps {
   isTrimming: boolean;
   pageSize: PageSize;
   filename: string;
+  onChangePageSize: (size: PageSize) => void;
   onTrimToOnePage: () => void;
+  className?: string;
 }
 
 type ZoomOption = "fit" | 0.85 | 1 | 1.2;
@@ -34,8 +36,8 @@ function RenderedPdfPage({ pdfDoc, pageNumber, scale }: RenderedPageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
-    width: 612,
-    height: 792,
+    width: Math.round(612 * scale),
+    height: Math.round(792 * scale),
   });
 
   useEffect(() => {
@@ -128,10 +130,10 @@ function RenderedPdfPage({ pdfDoc, pageNumber, scale }: RenderedPageProps) {
         </div>
       ) : null}
       <div
-        className={`relative bg-white transition-shadow ${
+        className={`relative overflow-hidden bg-white transition-shadow ${
           isOverflowPage
             ? "ring-2 ring-amber-400/80 shadow-[0_10px_32px_rgba(180,83,9,0.14)]"
-            : "shadow-[0_12px_36px_rgba(15,23,42,0.12),0_2px_6px_rgba(15,23,42,0.06)] ring-1 ring-black/6"
+            : "shadow-[0_10px_28px_rgba(15,23,42,0.12),0_2px_6px_rgba(15,23,42,0.06)] ring-1 ring-black/6"
         }`}
         style={{
           width: `${dimensions.width}px`,
@@ -151,23 +153,27 @@ export function PdfPreviewPane({
   isTrimming,
   pageSize,
   filename,
+  onChangePageSize,
   onTrimToOnePage,
+  className = "",
 }: PdfPreviewPaneProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [loadedPdf, setLoadedPdf] = useState<{
     source: Uint8Array;
     doc: PDFDocumentProxy;
   } | null>(null);
-  const [containerWidth, setContainerWidth] = useState<number>(680);
+  const [containerWidth, setContainerWidth] = useState<number>(340);
   const [zoomMode, setZoomMode] = useState<ZoomOption>("fit");
 
-  // Track available container width for Fit-Width scaling.
+  // Track available container width cleanly across mobile & desktop breakpoints.
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
 
     const updateWidth = () => {
-      const next = Math.max(320, el.clientWidth - 48);
+      if (el.clientWidth <= 0) return;
+      const horizontalPadding = el.clientWidth < 640 ? 24 : 48;
+      const next = Math.max(240, el.clientWidth - horizontalPadding);
       setContainerWidth(next);
     };
 
@@ -208,7 +214,7 @@ export function PdfPreviewPane({
   const basePagePointsWidth = pageSize === "A4" ? 595.28 : 612;
   const computedScale =
     zoomMode === "fit"
-      ? Math.min(1.22, Math.max(0.55, containerWidth / basePagePointsWidth))
+      ? Math.min(1.22, Math.max(0.42, containerWidth / basePagePointsWidth))
       : zoomMode;
 
   const pageNumbers = pdfDoc
@@ -218,15 +224,15 @@ export function PdfPreviewPane({
   return (
     <section
       aria-label="Live PDF Preview"
-      className="flex h-full min-h-0 flex-col bg-[#E7E4DD]"
+      className={`relative flex h-full min-h-0 flex-col overflow-hidden bg-[#E7E4DD] ${className}`}
     >
       {/* Viewer Sub-Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8D4CB] bg-[#F1EFEA] px-4 py-2 text-xs text-[#44423D]">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8D4CB] bg-[#F1EFEA] px-3 py-2 text-xs text-[#44423D] sm:px-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
           {autoFit ? (
             <span
               id="pdf-page-count-badge"
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono-code text-[11px] font-medium ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-mono-code text-[11px] font-medium whitespace-nowrap sm:px-2.5 ${
                 autoFit.overflow
                   ? "border border-amber-300 bg-amber-100 text-amber-900"
                   : "border border-emerald-200 bg-emerald-50 text-emerald-800"
@@ -240,19 +246,42 @@ export function PdfPreviewPane({
               {autoFit.numPages} / 1 Page
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D8D4CB] bg-white px-2.5 py-0.5 font-mono-code text-[11px] text-[#6B6860]">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#D8D4CB] bg-white px-2.5 py-0.5 font-mono-code text-[11px] text-[#6B6860]">
               Rendering…
             </span>
           )}
 
           {autoFit ? (
             <span
-              className="hidden rounded-md bg-white/80 px-2 py-0.5 font-mono-code text-[11px] text-[#57544E] ring-1 ring-black/6 sm:inline-block"
+              className="rounded-md bg-white/80 px-2 py-0.5 font-mono-code text-[10.5px] text-[#57544E] ring-1 ring-black/6 whitespace-nowrap sm:text-[11px]"
               title="Auto-Fit Engine typography level"
             >
-              Auto-fit: {autoFit.preset.label}
+              {autoFit.preset.label}
             </span>
           ) : null}
+
+          {/* Mobile Letter / A4 Toggle (desktop uses header toggle) */}
+          <div
+            className="flex items-center rounded-md border border-[#D8D4CB] bg-white/90 p-0.5 text-[10.5px] font-medium lg:hidden"
+            role="group"
+            aria-label="Mobile Page Size"
+          >
+            {(["LETTER", "A4"] as PageSize[]).map((size) => (
+              <button
+                key={size}
+                type="button"
+                id={`mobile-page-size-${size.toLowerCase()}-btn`}
+                onClick={() => onChangePageSize(size)}
+                className={`rounded px-1.5 py-0.5 transition whitespace-nowrap ${
+                  pageSize === size
+                    ? "bg-[#161615] text-white"
+                    : "text-[#6B6860] hover:text-[#161615]"
+                }`}
+              >
+                {size === "LETTER" ? "Letter" : "A4"}
+              </button>
+            ))}
+          </div>
 
           <span
             className="hidden truncate font-mono-code text-[11px] text-[#6B6860] 2xl:inline-block max-w-[200px]"
@@ -263,12 +292,12 @@ export function PdfPreviewPane({
         </div>
 
         {/* Zoom Controls */}
-        <div className="flex items-center gap-1 rounded-lg bg-white/90 p-0.5 ring-1 ring-black/8">
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg bg-white/90 p-0.5 ring-1 ring-black/8 sm:gap-1">
           <button
             type="button"
             id="zoom-fit-btn"
             onClick={() => setZoomMode("fit")}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
               zoomMode === "fit"
                 ? "bg-[#161615] text-white"
                 : "text-[#57544E] hover:bg-[#F1EFEA]"
@@ -281,20 +310,20 @@ export function PdfPreviewPane({
           <button
             type="button"
             onClick={() => setZoomMode(0.85)}
-            className={`rounded-md px-2 py-1 font-mono-code text-[11px] transition-colors ${
+            className={`rounded-md px-1.5 py-1 font-mono-code text-[11px] transition-colors whitespace-nowrap sm:px-2 ${
               zoomMode === 0.85
                 ? "bg-[#161615] text-white"
                 : "text-[#57544E] hover:bg-[#F1EFEA]"
             }`}
             title="85% zoom"
           >
-            <ZoomOut className="h-3 w-3 inline mr-0.5" />
+            <ZoomOut className="hidden h-3 w-3 sm:inline mr-0.5" />
             85%
           </button>
           <button
             type="button"
             onClick={() => setZoomMode(1)}
-            className={`rounded-md px-2 py-1 font-mono-code text-[11px] transition-colors ${
+            className={`rounded-md px-1.5 py-1 font-mono-code text-[11px] transition-colors whitespace-nowrap sm:px-2 ${
               zoomMode === 1
                 ? "bg-[#161615] text-white"
                 : "text-[#57544E] hover:bg-[#F1EFEA]"
@@ -305,14 +334,14 @@ export function PdfPreviewPane({
           <button
             type="button"
             onClick={() => setZoomMode(1.2)}
-            className={`rounded-md px-2 py-1 font-mono-code text-[11px] transition-colors ${
+            className={`rounded-md px-1.5 py-1 font-mono-code text-[11px] transition-colors whitespace-nowrap sm:px-2 ${
               zoomMode === 1.2
                 ? "bg-[#161615] text-white"
                 : "text-[#57544E] hover:bg-[#F1EFEA]"
             }`}
             title="120% zoom"
           >
-            <ZoomIn className="h-3 w-3 inline mr-0.5" />
+            <ZoomIn className="hidden h-3 w-3 sm:inline mr-0.5" />
             120%
           </button>
         </div>
@@ -322,14 +351,13 @@ export function PdfPreviewPane({
       {autoFit?.overflow ? (
         <div
           id="overflow-warning-banner"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+          className="flex flex-wrap items-center justify-between gap-2.5 border-b border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 sm:px-4"
         >
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+          <div className="flex min-w-0 flex-1 items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <span>
-              <strong>Page overflow detected ({autoFit.numPages} pages)</strong> even at{" "}
-              <span className="font-mono-code">9.2pt</span> minimum readable density. Trim copy to
-              lock a strict 1-page PDF.
+              <strong>Page overflow ({autoFit.numPages} pages)</strong> even at{" "}
+              <span className="font-mono-code">9.2pt</span> minimum density.
             </span>
           </div>
           <button
@@ -352,17 +380,17 @@ export function PdfPreviewPane({
       {/* Scrollable Paper Stage */}
       <div
         ref={scrollContainerRef}
-        className="studio-scroll relative flex-1 overflow-auto px-6 py-6"
+        className="studio-scroll relative flex-1 overflow-auto px-3 py-4 sm:px-6 sm:py-6"
       >
         {isRendering ? (
-          <div className="pointer-events-none fixed bottom-5 right-6 z-20 inline-flex items-center gap-2 rounded-full bg-[#161615]/90 px-3 py-1.5 text-xs font-medium text-white shadow-lg">
+          <div className="pointer-events-none absolute bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-full bg-[#161615]/90 px-3 py-1.5 text-xs font-medium text-white shadow-lg">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             Updating PDF…
           </div>
         ) : null}
 
         {pdfDoc && pageNumbers.length > 0 ? (
-          <div className="mx-auto flex flex-col items-center gap-6 pb-8">
+          <div className="mx-auto flex flex-col items-center gap-5 pb-8 sm:gap-6">
             {pageNumbers.map((pageNumber) => (
               <RenderedPdfPage
                 key={`${pageSize}-${pageNumber}`}
@@ -373,7 +401,7 @@ export function PdfPreviewPane({
             ))}
           </div>
         ) : (
-          <div className="flex h-full min-h-[420px] flex-col items-center justify-center gap-3 text-sm text-[#6B6860]">
+          <div className="flex h-full min-h-[300px] flex-col items-center justify-center gap-3 text-sm text-[#6B6860]">
             <Loader2 className="h-5 w-5 animate-spin text-[#1B4332]" />
             <span>Compiling live ATS PDF…</span>
           </div>

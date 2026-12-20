@@ -1,15 +1,19 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   ChevronDown,
   ChevronUp,
   Download,
+  Eye,
   FileText,
   FolderOpen,
   KeyRound,
   Loader2,
+  MessageSquareText,
   Plus,
   RotateCcw,
+  Scissors,
   Send,
   Sparkles,
   Trash2,
@@ -26,8 +30,9 @@ import {
   type ResumeData,
   type TailoredVersion,
 } from "../shared/resume.ts";
-import { PdfPreviewPane } from "./components/PdfPreviewPane.tsx";
-
+const PdfPreviewPane = lazy(() =>
+  import("./components/PdfPreviewPane.tsx").then((m) => ({ default: m.PdfPreviewPane }))
+);
 const ApiKeyModal = lazy(() =>
   import("./components/ApiKeyModal.tsx").then((m) => ({ default: m.ApiKeyModal }))
 );
@@ -88,12 +93,10 @@ export default function App() {
     return stored[0]?.id ?? "";
   });
 
-  // Ensure activeVersion always resolves to a valid version
   const activeVersion = useMemo(() => {
     return versions.find((v) => v.id === activeVersionId) ?? versions[0];
   }, [versions, activeVersionId]);
 
-  // Persist versions & active version ID to localStorage
   useEffect(() => {
     saveTailoredVersions(versions);
   }, [versions]);
@@ -109,7 +112,8 @@ export default function App() {
   const [sessionApiKey, setSessionApiKey] = useState("");
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
 
-  // Modals & UI panels
+  // Modals, mobile tab, & UI panels
+  const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
   const [isBaseModalOpen, setIsBaseModalOpen] = useState(false);
   const [isVersionsOpen, setIsVersionsOpen] = useState(false);
   const [isJdExpanded, setIsJdExpanded] = useState(true);
@@ -127,7 +131,8 @@ export default function App() {
   const [isRenderingPdf, setIsRenderingPdf] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
-  const versionsMenuRef = useRef<HTMLDivElement | null>(null);
+  const desktopVersionsRef = useRef<HTMLDivElement | null>(null);
+  const mobileVersionsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     fetchApiHealth()
@@ -135,13 +140,13 @@ export default function App() {
       .catch(() => setHealth({ ok: false, geminiConfigured: false, model: "gemini-2.5-flash" }));
   }, []);
 
-  // Close versions dropdown when clicking outside
+  // Close versions dropdown when clicking outside either mobile or desktop trigger
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
-      if (
-        versionsMenuRef.current &&
-        !versionsMenuRef.current.contains(event.target as Node)
-      ) {
+      const target = event.target as Node;
+      const insideDesktop = desktopVersionsRef.current?.contains(target);
+      const insideMobile = mobileVersionsRef.current?.contains(target);
+      if (!insideDesktop && !insideMobile) {
         setIsVersionsOpen(false);
       }
     }
@@ -232,7 +237,6 @@ export default function App() {
     const wasUnconfigured = baseResume === null;
     setBaseResume(nextBase);
 
-    // If user hadn't tailored the current draft yet, update it immediately to reflect their base resume
     if (
       activeVersion &&
       (wasUnconfigured ||
@@ -252,6 +256,7 @@ export default function App() {
     setVersions((prev) => [fresh, ...prev]);
     setActiveVersionId(fresh.id);
     setIsJdExpanded(true);
+    setMobileTab("editor");
     setActionError(null);
     setIsVersionsOpen(false);
   }
@@ -447,34 +452,218 @@ export default function App() {
   const canUndo = Boolean(activeVersion && (undoStacks[activeVersion.id]?.length ?? 0) > 0);
   const apiReady = Boolean(health?.geminiConfigured || sessionApiKey.trim());
 
-  return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#F6F5F1] text-[#161615]">
-      {/* Top Studio Header */}
-      <header className="z-30 flex h-13 shrink-0 items-center justify-between gap-3 border-b border-[#E3E0D8] bg-white px-4">
-        {/* Left: Brand + Version Switcher + New Resume */}
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex items-center gap-2 pr-2 border-r border-[#E8E5DD]">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1B4332] text-white shadow-xs">
-              <FileText className="h-3.5 w-3.5" />
+  const versionsDropdownList = (
+    <div className="overflow-hidden rounded-xl border border-[#DFDCD4] bg-white shadow-xl">
+      <div className="flex items-center justify-between border-b border-[#ECEAE2] px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#6B6860]">
+        <span>Saved Versions ({versions.length})</span>
+        <button
+          type="button"
+          onClick={handleNewResume}
+          className="inline-flex items-center gap-1 text-[#1B4332] hover:underline"
+        >
+          <Plus className="h-3 w-3" /> New
+        </button>
+      </div>
+      <div className="studio-scroll max-h-64 overflow-y-auto p-1.5">
+        {versions.map((ver) => {
+          const isSelected = ver.id === activeVersion?.id;
+          return (
+            <div
+              key={ver.id}
+              className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition ${
+                isSelected
+                  ? "bg-[#1B4332]/10 font-semibold text-[#143326]"
+                  : "text-[#2D2C29] hover:bg-[#F6F5F1]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveVersionId(ver.id);
+                  setIsVersionsOpen(false);
+                }}
+                className="min-w-0 flex-1 text-left"
+              >
+                <div className="truncate">{ver.company || "Target"}</div>
+                <div className="truncate text-[11px] font-normal text-[#6B6860]">
+                  {ver.role || "Role"}
+                </div>
+              </button>
+              {versions.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteVersion(ver.id)}
+                  className="rounded p-1 text-[#8C887E] transition hover:bg-red-50 hover:text-red-600 lg:opacity-0 lg:group-hover:opacity-100"
+                  title="Delete version"
+                  aria-label={`Delete ${ver.company || "version"}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </div>
-            <div className="leading-tight">
-              <h1 className="text-sm font-bold tracking-tight text-[#161615]">Folio</h1>
-              <p className="hidden text-[10px] font-medium text-[#6B6860] sm:block">
-                1-Page AI Resume Tailor
-              </p>
-            </div>
-          </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 
-          {/* Saved Tailored Versions Dropdown */}
-          <div ref={versionsMenuRef} className="relative">
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#F6F5F1] text-[#161615]">
+      {/* Studio Header: 1 crisp row on desktop, 2 clean non-overlapping rows on mobile */}
+      <header className="z-30 shrink-0 border-b border-[#E3E0D8] bg-white">
+        {/* Primary Top Bar */}
+        <div className="flex h-12 items-center justify-between gap-2 px-3 sm:h-13 sm:px-4">
+          {/* Left: Brand + Desktop Version Switcher & New Resume */}
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+            <div className="flex shrink-0 items-center gap-2 lg:border-r lg:border-[#E8E5DD] lg:pr-2.5">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1B4332] text-white shadow-xs">
+                <FileText className="h-3.5 w-3.5" />
+              </div>
+              <div className="leading-tight">
+                <h1 className="text-sm font-bold tracking-tight text-[#161615]">Folio</h1>
+                <p className="hidden text-[10px] font-medium text-[#6B6860] lg:block">
+                  1-Page AI Resume Tailor
+                </p>
+              </div>
+            </div>
+
+            {/* Desktop Saved Versions Dropdown */}
+            <div ref={desktopVersionsRef} className="relative hidden lg:block">
+              <button
+                type="button"
+                id="versions-switcher-btn"
+                onClick={() => setIsVersionsOpen((prev) => !prev)}
+                className="inline-flex max-w-[240px] items-center gap-1.5 rounded-lg border border-[#E3E0D8] bg-[#FAFAF8] px-2.5 py-1.5 text-xs font-medium text-[#161615] transition hover:bg-[#F1EFEA]"
+              >
+                <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#6B6860]" />
+                <span className="truncate">
+                  {activeVersion
+                    ? `${activeVersion.company} · ${activeVersion.role}`
+                    : "Untitled"}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6B6860]" />
+              </button>
+
+              {isVersionsOpen ? (
+                <div className="absolute left-0 top-full z-40 mt-1.5 w-72">
+                  {versionsDropdownList}
+                </div>
+              ) : null}
+            </div>
+
+            {/* Desktop New Resume */}
             <button
               type="button"
-              id="versions-switcher-btn"
+              id="new-resume-btn"
+              onClick={handleNewResume}
+              className="hidden shrink-0 items-center gap-1 rounded-lg border border-[#1B4332]/25 bg-[#1B4332]/8 px-2.5 py-1.5 text-xs font-semibold text-[#1B4332] whitespace-nowrap transition hover:bg-[#1B4332]/14 lg:inline-flex"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>New Resume</span>
+            </button>
+          </div>
+
+          {/* Right: Compact Action Controls (zero wrapping / zero overlap at 360px+) */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Mobile New Resume icon button */}
+            <button
+              type="button"
+              id="mobile-new-resume-btn"
+              onClick={handleNewResume}
+              aria-label="New Resume"
+              title="New Resume"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#1B4332]/25 bg-[#1B4332]/8 text-[#1B4332] transition hover:bg-[#1B4332]/14 lg:hidden"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              id="base-resume-btn"
+              onClick={() => setIsBaseModalOpen(true)}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition ${
+                baseResume
+                  ? "border-[#E3E0D8] bg-white text-[#161615] hover:bg-[#F6F5F1]"
+                  : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  baseResume ? "bg-emerald-500" : "bg-amber-500"
+                }`}
+              />
+              <span className="sm:hidden">Base</span>
+              <span className="hidden sm:inline">
+                {baseResume ? "Base Resume" : "Set Up Base Resume"}
+              </span>
+            </button>
+
+            {health && !apiReady ? (
+              <button
+                type="button"
+                id="api-key-status-btn"
+                onClick={() => setIsApiKeyModalOpen(true)}
+                aria-label="Configure Gemini API key"
+                title="Configure Gemini API key"
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 text-xs font-medium text-amber-900 whitespace-nowrap transition hover:bg-amber-100 md:px-2.5"
+              >
+                <KeyRound className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                <span className="hidden md:inline">API Key Needed</span>
+              </button>
+            ) : null}
+
+            {/* Desktop Letter / A4 Selector (mobile selector lives inside PDF Preview toolbar) */}
+            {activeVersion ? (
+              <div
+                className="hidden items-center rounded-lg border border-[#E3E0D8] bg-[#F7F6F2] p-0.5 text-[11px] font-medium lg:flex"
+                role="group"
+                aria-label="Page Size"
+              >
+                {(["LETTER", "A4"] as PageSize[]).map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    id={`page-size-${size.toLowerCase()}-btn`}
+                    onClick={() => updateActiveVersion((v) => ({ ...v, pageSize: size }))}
+                    className={`rounded-md px-2 py-1 transition ${
+                      activeVersion.pageSize === size
+                        ? "bg-white text-[#161615] shadow-xs"
+                        : "text-[#6B6860] hover:text-[#161615]"
+                    }`}
+                  >
+                    {size === "LETTER" ? "Letter" : "A4"}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {/* One-Click Download PDF */}
+            <button
+              type="button"
+              id="download-pdf-btn"
+              onClick={handleDownloadPdf}
+              disabled={!autoFit?.blob}
+              title={`Download ${downloadFilename}`}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#1B4332] px-2.5 text-xs font-semibold text-white whitespace-nowrap shadow-xs transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:opacity-50 sm:px-3.5"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">PDF</span>
+              <span className="hidden sm:inline">Download PDF</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Sub-Header: Version Switcher + Dedicated [Editor | PDF] Switcher */}
+        <div className="flex items-center justify-between gap-2 border-t border-[#ECEAE2] bg-[#F7F6F2] px-3 py-1.5 lg:hidden">
+          <div ref={mobileVersionsRef} className="relative min-w-0 flex-1">
+            <button
+              type="button"
+              id="mobile-versions-switcher-btn"
               onClick={() => setIsVersionsOpen((prev) => !prev)}
-              className="inline-flex max-w-[200px] items-center gap-1.5 rounded-lg border border-[#E3E0D8] bg-[#FAFAF8] px-2.5 py-1.5 text-xs font-medium text-[#161615] transition hover:bg-[#F1EFEA] sm:max-w-[240px]"
+              className="flex w-full min-w-0 items-center gap-1.5 rounded-lg border border-[#DFDCD4] bg-white px-2.5 py-1.5 text-xs font-medium text-[#161615] transition hover:bg-[#FAFAF8]"
             >
               <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#6B6860]" />
-              <span className="truncate">
+              <span className="min-w-0 flex-1 truncate text-left">
                 {activeVersion
                   ? `${activeVersion.company} · ${activeVersion.role}`
                   : "Untitled"}
@@ -483,152 +672,102 @@ export default function App() {
             </button>
 
             {isVersionsOpen ? (
-              <div className="absolute left-0 top-full z-40 mt-1.5 w-72 overflow-hidden rounded-xl border border-[#DFDCD4] bg-white shadow-xl">
-                <div className="flex items-center justify-between border-b border-[#ECEAE2] px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#6B6860]">
-                  <span>Saved Versions ({versions.length})</span>
-                  <button
-                    type="button"
-                    onClick={handleNewResume}
-                    className="inline-flex items-center gap-1 text-[#1B4332] hover:underline"
-                  >
-                    <Plus className="h-3 w-3" /> New
-                  </button>
-                </div>
-                <div className="studio-scroll max-h-64 overflow-y-auto p-1.5">
-                  {versions.map((ver) => {
-                    const isSelected = ver.id === activeVersion?.id;
-                    return (
-                      <div
-                        key={ver.id}
-                        className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition ${
-                          isSelected
-                            ? "bg-[#1B4332]/10 font-semibold text-[#143326]"
-                            : "text-[#2D2C29] hover:bg-[#F6F5F1]"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveVersionId(ver.id);
-                            setIsVersionsOpen(false);
-                          }}
-                          className="min-w-0 flex-1 text-left"
-                        >
-                          <div className="truncate">{ver.company || "Target"}</div>
-                          <div className="truncate text-[11px] font-normal text-[#6B6860]">
-                            {ver.role || "Role"}
-                          </div>
-                        </button>
-                        {versions.length > 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteVersion(ver.id)}
-                            className="rounded p-1 text-[#8C887E] opacity-0 transition hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
-                            title="Delete version"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
+              <div className="fixed inset-x-3 top-[92px] z-50 sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-1.5 sm:w-72">
+                {versionsDropdownList}
               </div>
             ) : null}
           </div>
 
-          <button
-            type="button"
-            id="new-resume-btn"
-            onClick={handleNewResume}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#1B4332]/25 bg-[#1B4332]/8 px-2.5 py-1.5 text-xs font-semibold text-[#1B4332] transition hover:bg-[#1B4332]/14"
+          {/* Mobile Segmented Editor / Live PDF Toggle */}
+          <div
+            className="flex shrink-0 items-center rounded-lg border border-[#DFDCD4] bg-white p-0.5 text-xs font-medium"
+            role="tablist"
+            aria-label="Workspace View"
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">New Resume</span>
-          </button>
-        </div>
-
-        {/* Right: Base Resume, API Status, Page Size, Download PDF */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            id="base-resume-btn"
-            onClick={() => setIsBaseModalOpen(true)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-              baseResume
-                ? "border-[#E3E0D8] bg-white text-[#161615] hover:bg-[#F6F5F1]"
-                : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                baseResume ? "bg-emerald-500" : "bg-amber-500"
-              }`}
-            />
-            <span>{baseResume ? "Base Resume" : "Set Up Base Resume"}</span>
-          </button>
-
-          {health && !apiReady ? (
             <button
               type="button"
-              id="api-key-status-btn"
-              onClick={() => setIsApiKeyModalOpen(true)}
-              className="hidden items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 transition hover:bg-amber-100 md:inline-flex"
-              title="Configure Gemini API key"
+              role="tab"
+              aria-selected={mobileTab === "editor"}
+              id="mobile-tab-editor"
+              onClick={() => setMobileTab("editor")}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 whitespace-nowrap transition ${
+                mobileTab === "editor"
+                  ? "bg-[#161615] text-white shadow-2xs"
+                  : "text-[#57544E] hover:text-[#161615]"
+              }`}
             >
-              <KeyRound className="h-3.5 w-3.5 text-amber-700" />
-              <span>API Key Needed</span>
+              <MessageSquareText className="h-3.5 w-3.5" />
+              <span>Edit</span>
             </button>
-          ) : null}
-
-          {/* Letter / A4 Selector */}
-          {activeVersion ? (
-            <div
-              className="hidden items-center rounded-lg border border-[#E3E0D8] bg-[#F7F6F2] p-0.5 text-[11px] font-medium sm:flex"
-              role="group"
-              aria-label="Page Size"
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === "preview"}
+              id="mobile-tab-preview"
+              onClick={() => setMobileTab("preview")}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 whitespace-nowrap transition ${
+                mobileTab === "preview"
+                  ? "bg-[#161615] text-white shadow-2xs"
+                  : "text-[#57544E] hover:text-[#161615]"
+              }`}
             >
-              {(["LETTER", "A4"] as PageSize[]).map((size) => (
-                <button
-                  key={size}
-                  type="button"
-                  id={`page-size-${size.toLowerCase()}-btn`}
-                  onClick={() => updateActiveVersion((v) => ({ ...v, pageSize: size }))}
-                  className={`rounded-md px-2 py-1 transition ${
-                    activeVersion.pageSize === size
-                      ? "bg-white text-[#161615] shadow-xs"
-                      : "text-[#6B6860] hover:text-[#161615]"
+              <Eye className="h-3.5 w-3.5" />
+              <span>PDF</span>
+              {autoFit ? (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 font-mono-code text-[10px] font-semibold ${
+                    autoFit.overflow
+                      ? "bg-amber-400 text-amber-950"
+                      : mobileTab === "preview"
+                        ? "bg-emerald-500/25 text-emerald-200"
+                        : "bg-emerald-100 text-emerald-800"
                   }`}
                 >
-                  {size === "LETTER" ? "Letter" : "A4"}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          {/* One-Click Download PDF */}
-          <button
-            type="button"
-            id="download-pdf-btn"
-            onClick={handleDownloadPdf}
-            disabled={!autoFit?.blob}
-            title={`Download ${downloadFilename}`}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Download PDF</span>
-          </button>
+                  {autoFit.numPages}/1
+                </span>
+              ) : null}
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Main Split-Screen Workspace */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(360px,44%)_1fr]">
+      {/* Main Workspace: Full-height tabbed views on mobile, split-screen on lg: desktop */}
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(360px,44%)_1fr]">
         {/* Left Panel: Job Description + Chat-Based Editor */}
-        <aside className="flex min-h-0 flex-col border-b border-[#E3E0D8] bg-[#FAFAF8] lg:border-b-0 lg:border-r">
+        <aside
+          className={`${
+            mobileTab === "editor" ? "flex" : "hidden"
+          } min-h-0 flex-1 flex-col overflow-hidden bg-[#FAFAF8] lg:flex lg:border-r lg:border-[#E3E0D8]`}
+        >
+          {/* Mobile-only Overflow Strip so user sees overflow without leaving Editor */}
+          {autoFit?.overflow ? (
+            <div className="flex items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 lg:hidden">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span className="truncate font-medium">
+                  Overflow ({autoFit.numPages} pages)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleTrimToOnePage()}
+                disabled={isTrimming}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+              >
+                {isTrimming ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Scissors className="h-3 w-3" />
+                )}
+                {isTrimming ? "Trimming…" : "Trim to 1 Page"}
+              </button>
+            </div>
+          ) : null}
+
           {/* Target Metadata Strip (powers [Name]_[Company]_[Role].pdf filename) */}
           {activeVersion ? (
-            <div className="grid grid-cols-2 gap-2 border-b border-[#ECEAE2] bg-white px-4 py-2.5">
-              <div>
+            <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-[#ECEAE2] bg-white px-3 py-2 sm:px-4 sm:py-2.5">
+              <div className="min-w-0">
                 <label
                   htmlFor="target-company-input"
                   className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-[#7A766D]"
@@ -643,10 +782,10 @@ export default function App() {
                     updateActiveVersion((v) => ({ ...v, company: e.target.value }))
                   }
                   placeholder="e.g. Stripe"
-                  className="w-full rounded-md border border-[#E3E0D8] bg-[#FAFAF8] px-2.5 py-1 text-xs font-medium text-[#161615] focus:border-[#1B4332] focus:bg-white focus:outline-none"
+                  className="w-full rounded-md border border-[#E3E0D8] bg-[#FAFAF8] px-2.5 py-1.5 text-base font-medium text-[#161615] focus:border-[#1B4332] focus:bg-white focus:outline-none sm:py-1 sm:text-xs"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor="target-role-input"
                   className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-[#7A766D]"
@@ -661,7 +800,7 @@ export default function App() {
                     updateActiveVersion((v) => ({ ...v, role: e.target.value }))
                   }
                   placeholder="e.g. Staff Frontend Engineer"
-                  className="w-full rounded-md border border-[#E3E0D8] bg-[#FAFAF8] px-2.5 py-1 text-xs font-medium text-[#161615] focus:border-[#1B4332] focus:bg-white focus:outline-none"
+                  className="w-full rounded-md border border-[#E3E0D8] bg-[#FAFAF8] px-2.5 py-1.5 text-base font-medium text-[#161615] focus:border-[#1B4332] focus:bg-white focus:outline-none sm:py-1 sm:text-xs"
                 />
               </div>
             </div>
@@ -669,24 +808,24 @@ export default function App() {
 
           {/* Collapsible Job Description Panel */}
           {activeVersion ? (
-            <div className="border-b border-[#E3E0D8] bg-white">
-              <div className="flex items-center justify-between px-4 py-2.5">
+            <div className="shrink-0 border-b border-[#E3E0D8] bg-white">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
                 <button
                   type="button"
                   id="toggle-jd-panel-btn"
                   onClick={() => setIsJdExpanded((prev) => !prev)}
-                  className="flex items-center gap-2 text-xs font-semibold text-[#161615]"
+                  className="flex min-w-0 items-center gap-2 text-xs font-semibold text-[#161615]"
                 >
-                  <span>Job Description</span>
+                  <span className="whitespace-nowrap">Job Description</span>
                   {activeVersion.jobDescription.trim() ? (
-                    <span className="rounded-full bg-[#F1EFEA] px-2 py-0.5 font-mono-code text-[10px] font-normal text-[#57544E]">
+                    <span className="rounded-full bg-[#F1EFEA] px-2 py-0.5 font-mono-code text-[10px] font-normal text-[#57544E] whitespace-nowrap">
                       {activeVersion.jobDescription.trim().length} chars
                     </span>
                   ) : null}
                   {isJdExpanded ? (
-                    <ChevronUp className="h-3.5 w-3.5 text-[#6B6860]" />
+                    <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[#6B6860]" />
                   ) : (
-                    <ChevronDown className="h-3.5 w-3.5 text-[#6B6860]" />
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6B6860]" />
                   )}
                 </button>
 
@@ -700,7 +839,7 @@ export default function App() {
                         jobDescription: SAMPLE_JOB_DESCRIPTION,
                       }))
                     }
-                    className="text-[11px] font-medium text-[#1B4332] hover:underline"
+                    className="shrink-0 text-[11px] font-medium text-[#1B4332] whitespace-nowrap hover:underline"
                   >
                     Paste Sample JD
                   </button>
@@ -708,7 +847,7 @@ export default function App() {
               </div>
 
               {isJdExpanded ? (
-                <div className="space-y-2.5 px-4 pb-3.5">
+                <div className="space-y-2 px-3 pb-3 sm:space-y-2.5 sm:px-4 sm:pb-3.5">
                   <textarea
                     id="job-description-textarea"
                     value={activeVersion.jobDescription}
@@ -718,16 +857,16 @@ export default function App() {
                         jobDescription: e.target.value,
                       }))
                     }
-                    rows={6}
+                    rows={4}
                     placeholder="Paste plain job description text from LinkedIn or the company careers page…"
-                    className="studio-scroll w-full resize-none rounded-xl border border-[#DDDAD1] bg-[#FAFAF8] px-3 py-2.5 text-xs leading-relaxed text-[#161615] placeholder:text-[#9A968C] focus:border-[#1B4332] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1B4332]/12"
+                    className="studio-scroll w-full resize-none rounded-xl border border-[#DDDAD1] bg-[#FAFAF8] px-3 py-2 text-base leading-relaxed text-[#161615] placeholder:text-[#9A968C] focus:border-[#1B4332] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1B4332]/12 sm:py-2.5 sm:text-xs"
                   />
 
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#6B6860]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-[#6B6860]">
                       {baseResume
-                        ? `Tailoring from saved base (${baseResume.header.name})`
-                        : "Using sample base resume — click Set Up Base Resume anytime"}
+                        ? `Base: ${baseResume.header.name}`
+                        : "Sample base — tap Base anytime"}
                     </span>
                     <button
                       type="button"
@@ -751,15 +890,15 @@ export default function App() {
 
           {/* Error Banner */}
           {actionError ? (
-            <div className="mx-4 mt-3 flex items-start justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800">
-              <div className="flex items-start gap-2">
+            <div className="mx-3 mt-2.5 flex shrink-0 items-start justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 sm:mx-4 sm:mt-3 sm:py-2.5">
+              <div className="flex min-w-0 items-start gap-2">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
-                <span>{actionError}</span>
+                <span className="break-words">{actionError}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setActionError(null)}
-                className="text-[11px] font-medium text-red-700 hover:underline"
+                className="shrink-0 text-[11px] font-medium text-red-700 hover:underline"
               >
                 Dismiss
               </button>
@@ -767,8 +906,8 @@ export default function App() {
           ) : null}
 
           {/* Chat-Based Iteration Area */}
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex items-center justify-between px-4 pt-3 pb-1.5">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between px-3 pt-2.5 pb-1 sm:px-4 sm:pt-3 sm:pb-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6860]">
                 Live Chat Editor
               </span>
@@ -786,25 +925,24 @@ export default function App() {
             </div>
 
             {/* Chat Message Thread */}
-            <div className="studio-scroll flex-1 space-y-2.5 overflow-y-auto px-4 py-2">
+            <div className="studio-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-2 sm:px-4">
               {activeVersion && activeVersion.chatHistory.length === 0 ? (
-                <div className="rounded-xl border border-[#E8E5DD] bg-white p-3.5 text-xs text-[#57544E]">
+                <div className="rounded-xl border border-[#E8E5DD] bg-white p-3 text-xs text-[#57544E] sm:p-3.5">
                   <p className="font-medium text-[#161615]">
                     Request targeted edits in plain English
                   </p>
                   <p className="mt-1 leading-relaxed">
-                    Paste a job description above and click <strong>Generate</strong>, or type an
-                    edit below — Gemini updates the structured JSON only and the PDF preview
-                    re-renders live.
+                    Paste a job description above and tap <strong>Generate</strong>, or type an
+                    edit below — Gemini updates the JSON and the PDF re-renders live.
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {QUICK_EDIT_PROMPTS.map((prompt) => (
                       <button
                         key={prompt}
                         type="button"
                         onClick={() => void handleSendChatEdit(prompt)}
                         disabled={isEditing || isTailoring}
-                        className="rounded-lg border border-[#E3E0D8] bg-[#FAFAF8] px-2.5 py-1 text-[11px] text-[#3C3A36] transition hover:border-[#1B4332]/40 hover:bg-[#1B4332]/5 hover:text-[#143326]"
+                        className="rounded-lg border border-[#E3E0D8] bg-[#FAFAF8] px-2.5 py-1.5 text-left text-[11px] text-[#3C3A36] transition hover:border-[#1B4332]/40 hover:bg-[#1B4332]/5 hover:text-[#143326] sm:py-1"
                       >
                         {prompt}
                       </button>
@@ -824,7 +962,17 @@ export default function App() {
                           : "border border-[#E6E3DB] bg-white text-[#242320] shadow-2xs"
                       }`}
                     >
-                      {msg.content}
+                      <p>{msg.content}</p>
+                      {msg.role === "assistant" ? (
+                        <button
+                          type="button"
+                          onClick={() => setMobileTab("preview")}
+                          className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B4332] hover:underline lg:hidden"
+                        >
+                          <Eye className="h-3 w-3" />
+                          View Live PDF
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                 ))
@@ -843,7 +991,7 @@ export default function App() {
             </div>
 
             {/* Chat Input Composer */}
-            <div className="border-t border-[#E8E5DD] bg-white p-3">
+            <div className="shrink-0 border-t border-[#E8E5DD] bg-white p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-3">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -862,14 +1010,14 @@ export default function App() {
                     }
                   }}
                   rows={2}
-                  placeholder='e.g. "Make bullet 2 more metric-focused" or "Swap Figma for ISO 27001 governance"'
-                  className="studio-scroll flex-1 resize-none rounded-xl border border-[#DDDAD1] bg-[#FAFAF8] px-3 py-2 text-xs leading-relaxed text-[#161615] placeholder:text-[#9A968C] focus:border-[#1B4332] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1B4332]/12"
+                  placeholder='e.g. "Make bullet 2 more metric-focused"'
+                  className="studio-scroll min-w-0 flex-1 resize-none rounded-xl border border-[#DDDAD1] bg-[#FAFAF8] px-3 py-2 text-base leading-snug text-[#161615] placeholder:text-[#9A968C] focus:border-[#1B4332] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1B4332]/12 sm:text-xs sm:leading-relaxed"
                 />
                 <button
                   type="submit"
                   id="chat-send-btn"
                   disabled={!chatInput.trim() || isEditing || isTailoring || isTrimming}
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#161615] text-white transition hover:bg-[#1B4332] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#161615] text-white transition hover:bg-[#1B4332] disabled:cursor-not-allowed disabled:opacity-40 sm:h-9 sm:w-9"
                   aria-label="Send edit instruction"
                 >
                   {isEditing ? (
@@ -882,13 +1030,13 @@ export default function App() {
 
               {/* Character Budget Telemetry Strip */}
               {metrics ? (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono-code text-[#6B6860]">
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono-code text-[#6B6860] sm:mt-2">
                   <div className="flex items-center gap-3">
-                    <span className={metrics.summaryOverBudget ? "text-amber-700 font-medium" : ""}>
+                    <span className={metrics.summaryOverBudget ? "font-medium text-amber-700" : ""}>
                       Summary {metrics.summaryChars}/{SUMMARY_MAX_CHARS}
                     </span>
-                    <span className={metrics.overBudgetBullets > 0 ? "text-amber-700 font-medium" : ""}>
-                      Max bullet {metrics.longestBulletChars}/{BULLET_MAX_CHARS}
+                    <span className={metrics.overBudgetBullets > 0 ? "font-medium text-amber-700" : ""}>
+                      Bullet {metrics.longestBulletChars}/{BULLET_MAX_CHARS}
                     </span>
                   </div>
                   <span>{metrics.totalBullets} bullets</span>
@@ -899,17 +1047,33 @@ export default function App() {
         </aside>
 
         {/* Right Panel: Live Same-Tab Embedded PDF Preview */}
-        <PdfPreviewPane
-          autoFit={autoFit}
-          isRendering={isRenderingPdf}
-          isTrimming={isTrimming}
-          pageSize={activeVersion?.pageSize ?? "LETTER"}
-          filename={downloadFilename}
-          onTrimToOnePage={() => void handleTrimToOnePage()}
-        />
+        <Suspense
+          fallback={
+            <section
+              aria-label="Live PDF Preview"
+              className={`${
+                mobileTab === "preview" ? "flex flex-1" : "hidden lg:flex"
+              } h-full min-h-0 items-center justify-center bg-[#E7E4DD] text-sm text-[#6B6860]`}
+            >
+              <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1B4332]" />
+              Loading PDF viewer…
+            </section>
+          }
+        >
+          <PdfPreviewPane
+            className={mobileTab === "preview" ? "flex flex-1" : "hidden lg:flex"}
+            autoFit={autoFit}
+            isRendering={isRenderingPdf}
+            isTrimming={isTrimming}
+            pageSize={activeVersion?.pageSize ?? "LETTER"}
+            filename={downloadFilename}
+            onChangePageSize={(size) => updateActiveVersion((v) => ({ ...v, pageSize: size }))}
+            onTrimToOnePage={() => void handleTrimToOnePage()}
+          />
+        </Suspense>
       </main>
 
-      {/* Base Resume Setup Modal */}
+      {/* Lazy-Loaded Modals */}
       <Suspense fallback={null}>
         {isBaseModalOpen ? (
           <BaseResumeModal
@@ -923,7 +1087,6 @@ export default function App() {
           />
         ) : null}
 
-        {/* API Key Status / Optional Session Key Modal */}
         {isApiKeyModalOpen ? (
           <ApiKeyModal
             open={isApiKeyModalOpen}
