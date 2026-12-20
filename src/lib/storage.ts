@@ -29,19 +29,31 @@ export function loadTailoredVersions(): TailoredVersion[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
 
+    const hasSavedBase = loadBaseResume() !== null;
     const versions: TailoredVersion[] = [];
     for (const item of parsed) {
       if (!item || typeof item !== "object") continue;
       try {
         const resume = normalizeResumeData(item.resume);
+        const chatHistory = Array.isArray(item.chatHistory) ? item.chatHistory : [];
+        const jobDescription =
+          typeof item.jobDescription === "string" ? item.jobDescription : "";
+        // Automatically clear untouched legacy sample draft if user hasn't added their own base resume
+        if (
+          !hasSavedBase &&
+          resume.header.email === "priya.nair@example.com" &&
+          chatHistory.length === 0 &&
+          !jobDescription.trim()
+        ) {
+          continue;
+        }
         versions.push({
           id: typeof item.id === "string" ? item.id : crypto.randomUUID(),
           company: typeof item.company === "string" ? item.company : "Target",
           role: typeof item.role === "string" ? item.role : "Role",
-          jobDescription:
-            typeof item.jobDescription === "string" ? item.jobDescription : "",
+          jobDescription,
           resume,
-          chatHistory: Array.isArray(item.chatHistory) ? item.chatHistory : [],
+          chatHistory,
           pageSize: item.pageSize === "A4" ? "A4" : "LETTER",
           createdAt: typeof item.createdAt === "number" ? item.createdAt : Date.now(),
           updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : Date.now(),

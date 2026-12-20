@@ -10,7 +10,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import {
-  SAMPLE_BASE_RESUME,
+  EMPTY_RESUME_TEMPLATE,
   normalizeResumeData,
   type ResumeData,
 } from "../../shared/resume.ts";
@@ -37,7 +37,7 @@ export function BaseResumeModal({
   const [tab, setTab] = useState<"import" | "json">(baseResume ? "json" : "import");
   const [rawText, setRawText] = useState("");
   const [jsonText, setJsonText] = useState(() =>
-    JSON.stringify(baseResume ?? SAMPLE_BASE_RESUME, null, 2)
+    JSON.stringify(baseResume ?? EMPTY_RESUME_TEMPLATE, null, 2)
   );
   const [isParsing, setIsParsing] = useState(false);
   const [isReadingFile, setIsReadingFile] = useState(false);
@@ -117,13 +117,6 @@ export function BaseResumeModal({
     }
   }
 
-  function handleUseSample() {
-    setError(null);
-    setJsonText(JSON.stringify(SAMPLE_BASE_RESUME, null, 2));
-    setTab("json");
-    setNotice("Loaded sample base resume JSON. Tap Save Base Resume to apply.");
-  }
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
@@ -185,15 +178,6 @@ export function BaseResumeModal({
               <span>JSON Editor</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            id="load-sample-base-btn"
-            onClick={handleUseSample}
-            className="text-xs font-medium text-[#1B4332] whitespace-nowrap underline-offset-4 hover:underline"
-          >
-            Load Sample
-          </button>
         </div>
 
         {/* Body */}
