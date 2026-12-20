@@ -1,7 +1,14 @@
 import * as pdfjsLib from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+const PDFJS_CDN_WORKER_URL =
+  "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.min.mjs";
+
+if (typeof window !== "undefined") {
+  const workerShim = new Blob([`import "${PDFJS_CDN_WORKER_URL}";`], {
+    type: "text/javascript",
+  });
+  pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(workerShim);
+}
 
 export { pdfjsLib };
 
