@@ -1,0 +1,38 @@
+{
+  "name": "resume-tailor",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "deploy": "cf deploy"
+  },
+  "dependencies": {
+    "@react-pdf/renderer": "^4.9.2",
+    "lucide-react": "^1.94.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "cf": "^1.2.0",
+    "oxlint": "^1.97.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.3",
+    "wrangler": "^4.176.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261216.1": true,
+    "esbuild@0.28.2": true
+  }
+}
