@@ -3,6 +3,65 @@ export const BULLET_MAX_CHARS = 135;
 
 export type PageSize = "LETTER" | "A4";
 
+export interface GeminiModelOption {
+  id: GeminiModelId;
+  label: string;
+  shortLabel: string;
+  tier: "free" | "paid";
+  badge: string;
+  description: string;
+}
+
+export type GeminiModelId =
+  | "gemini-4-hydrogen"
+  | "gemini-3.8-flash"
+  | "gemini-4-neon"
+  | "gemini-3.5-flash-lite";
+
+export const DEFAULT_GEMINI_MODEL: GeminiModelId = "gemini-4-hydrogen";
+
+export const GEMINI_MODELS: readonly GeminiModelOption[] = [
+  {
+    id: "gemini-4-hydrogen",
+    label: "Gemini 4 Hydrogen",
+    shortLabel: "Hydrogen",
+    tier: "free",
+    badge: "Free · Thinking",
+    description: "Best free-tier default for live chat edits, parsing, and trimming with reasoning.",
+  },
+  {
+    id: "gemini-3.8-flash",
+    label: "Gemini 3.8 Flash",
+    shortLabel: "3.8 Flash",
+    tier: "free",
+    badge: "Free · Thinking",
+    description: "Strong Flash reasoning model available on the Gemini API free tier.",
+  },
+  {
+    id: "gemini-4-neon",
+    label: "Gemini 4 Neon",
+    shortLabel: "Neon",
+    tier: "paid",
+    badge: "Paid / Pro Credits",
+    description: "Frontier High-thinking model. Requires a paid API key (covered by Pro $10/mo credits).",
+  },
+  {
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini 3.5 Flash-Lite",
+    shortLabel: "Flash-Lite",
+    tier: "free",
+    badge: "Free · Fastest",
+    description: "Ultra-fast, lightweight model ideal for quick one-line tweaks and trimming.",
+  },
+] as const;
+
+export function isValidGeminiModel(value: unknown): value is GeminiModelId {
+  return (
+    typeof value === "string" &&
+    GEMINI_MODELS.some((option) => option.id === value)
+  );
+}
+
 export interface ResumeHeader {
   name: string;
   title: string;

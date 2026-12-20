@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   Check,
   Code2,
+  Copy,
   FileText,
   FileUp,
   Loader2,
@@ -12,15 +13,21 @@ import {
 import {
   EMPTY_RESUME_TEMPLATE,
   normalizeResumeData,
+  type GeminiModelId,
   type ResumeData,
 } from "../../shared/resume.ts";
 import { parseResumeText } from "../lib/api.ts";
+import {
+  buildHybridBaseParsePrompt,
+  parseHybridBaseReply,
+} from "../lib/hybridPrompts.ts";
 import { extractTextFromPdfFile } from "../pdf/pdfjsSetup.ts";
 
 interface BaseResumeModalProps {
   open: boolean;
   baseResume: ResumeData | null;
   sessionApiKey?: string;
+  selectedModel?: GeminiModelId;
   onSave: (resume: ResumeData) => void;
   onClose: () => void;
   onNeedApiKey: () => void;
@@ -30,6 +37,7 @@ export function BaseResumeModal({
   open,
   baseResume,
   sessionApiKey,
+  selectedModel,
   onSave,
   onClose,
   onNeedApiKey,
@@ -41,6 +49,7 @@ export function BaseResumeModal({
   );
   const [isParsing, setIsParsing] = useState(false);
   const [isReadingFile, setIsReadingFile] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -66,11 +75,15 @@ export function BaseResumeModal({
           throw new Error("No selectable text found in that PDF. Please paste plain text instead.");
         }
         setRawText(extracted);
-        setNotice(`Extracted text from ${file.name}. Tap "Parse into Base JSON" to structure it.`);
+        setNotice(
+          `Extracted text from ${file.name}. Tap "Parse with API" or "Copy Prompt for Gemini App".`
+        );
       } else {
         const text = await file.text();
         setRawText(text);
-        setNotice(`Loaded text from ${file.name}. Tap "Parse into Base JSON" to structure it.`);
+        setNotice(
+          `Loaded text from ${file.name}. Tap "Parse with API" or "Copy Prompt for Gemini App".`
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read file.");
@@ -89,7 +102,7 @@ export function BaseResumeModal({
     }
     setIsParsing(true);
     try {
-      const { resume } = await parseResumeText(rawText, sessionApiKey);
+      const { resume } = await parseResumeText(rawText, sessionApiKey, selectedModel);
       setJsonText(JSON.stringify(resume, null, 2));
       setTab("json");
       setNotice("Parsed successfully into the locked schema. Review and tap Save Base Resume.");
@@ -105,11 +118,30 @@ export function BaseResumeModal({
     }
   }
 
+  async function handleCopyBasePrompt() {
+    setError(null);
+    setNotice(null);
+    if (rawText.trim().length < 30) {
+      setError("Paste at least 30 characters of your resume text first.");
+      return;
+    }
+    const prompt = buildHybridBaseParsePrompt(rawText);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopiedPrompt(true);
+      setNotice(
+        'Prompt copied! Paste it into your Gemini app, copy the JSON reply, then switch to "JSON Editor" and paste it.'
+      );
+      window.setTimeout(() => setCopiedPrompt(false), 3000);
+    } catch {
+      setError("Clipboard copy was blocked by your browser. Try allowing clipboard access.");
+    }
+  }
+
   function handleSaveJson() {
     setError(null);
     try {
-      const parsed = JSON.parse(jsonText);
-      const normalized = normalizeResumeData(parsed);
+      const normalized = parseHybridBaseReply(jsonText);
       onSave(normalized);
       onClose();
     } catch (err) {
@@ -244,7 +276,21 @@ export function BaseResumeModal({
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                <button
+                  type="button"
+                  id="copy-base-prompt-btn"
+                  onClick={() => void handleCopyBasePrompt()}
+                  disabled={rawText.trim().length < 30}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#1B4332]/30 bg-white px-4 py-2.5 text-xs font-semibold text-[#1B4332] transition hover:bg-[#1B4332]/6 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto sm:py-2"
+                >
+                  {copiedPrompt ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedPrompt ? "Prompt Copied!" : "Copy Prompt for Gemini App"}
+                </button>
                 <button
                   type="button"
                   id="parse-resume-ai-btn"
@@ -257,19 +303,19 @@ export function BaseResumeModal({
                   ) : (
                     <Sparkles className="h-3.5 w-3.5" />
                   )}
-                  {isParsing ? "Parsing with Gemini…" : "Parse into Base JSON"}
+                  {isParsing ? "Parsing with API…" : "Parse with API"}
                 </button>
               </div>
             </div>
           ) : (
             <div className="space-y-3">
               <div className="text-[11px] leading-relaxed text-[#6B6860]">
+                Paste raw JSON or a full Gemini reply (markdown fences are stripped automatically).
                 Schema: <span className="font-mono-code">header</span>,{" "}
                 <span className="font-mono-code">summary</span>,{" "}
                 <span className="font-mono-code">experience[]</span>,{" "}
                 <span className="font-mono-code">skills[]</span>,{" "}
-                <span className="font-mono-code">education[]</span>,{" "}
-                <span className="font-mono-code">projects_or_certs[]</span>
+                <span className="font-mono-code">education[]</span>
               </div>
               <textarea
                 id="base-resume-json-textarea"

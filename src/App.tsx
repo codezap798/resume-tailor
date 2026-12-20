@@ -6,6 +6,8 @@ import {
   ChevronDown,
   ChevronUp,
   CircleHelp,
+  Copy,
+  Cpu,
   Download,
   Eye,
   FileText,
@@ -23,10 +25,13 @@ import {
 } from "lucide-react";
 import {
   BULLET_MAX_CHARS,
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODELS,
   SUMMARY_MAX_CHARS,
   buildPdfFilename,
   computeResumeMetrics,
   type ChatMessage,
+  type GeminiModelId,
   type PageSize,
   type ResumeData,
   type TailoredVersion,
@@ -41,9 +46,11 @@ import {
 import {
   loadActiveVersionId,
   loadBaseResume,
+  loadSelectedModel,
   loadTailoredVersions,
   saveActiveVersionId,
   saveBaseResume,
+  saveSelectedModel,
   saveTailoredVersions,
 } from "./lib/storage.ts";
 import { renderAutoFitPdf, type AutoFitResult } from "./pdf/autoFitEngine.ts";
@@ -59,6 +66,9 @@ const BaseResumeModal = lazy(() =>
 );
 const HelpModal = lazy(() =>
   import("./components/HelpModal.tsx").then((m) => ({ default: m.HelpModal }))
+);
+const HybridImportModal = lazy(() =>
+  import("./components/HybridImportModal.tsx").then((m) => ({ default: m.HybridImportModal }))
 );
 
 function createNewVersion(baseResume: ResumeData): TailoredVersion {
@@ -104,17 +114,23 @@ export default function App() {
     saveActiveVersionId(activeVersion?.id ?? null);
   }, [activeVersion?.id]);
 
-  // API health & optional in-memory session key
+  // API health, model preference, & optional in-memory session key
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [sessionApiKey, setSessionApiKey] = useState("");
+  const [selectedModel, setSelectedModel] = useState<GeminiModelId>(() => loadSelectedModel());
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
 
   // Modals, mobile tab, & UI panels
   const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
   const [isBaseModalOpen, setIsBaseModalOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+  const [isHybridModalOpen, setIsHybridModalOpen] = useState(false);
   const [isVersionsOpen, setIsVersionsOpen] = useState(false);
   const [isJdExpanded, setIsJdExpanded] = useState(true);
+
+  useEffect(() => {
+    saveSelectedModel(selectedModel);
+  }, [selectedModel]);
 
   // Chat & operation states
   const [chatInput, setChatInput] = useState("");
@@ -135,7 +151,9 @@ export default function App() {
   useEffect(() => {
     fetchApiHealth()
       .then(setHealth)
-      .catch(() => setHealth({ ok: false, geminiConfigured: false, model: "gemini-2.5-flash" }));
+      .catch(() =>
+        setHealth({ ok: false, geminiConfigured: false, model: DEFAULT_GEMINI_MODEL })
+      );
   }, []);
 
   // Close versions dropdown when clicking outside either mobile or desktop trigger
@@ -299,6 +317,41 @@ export default function App() {
     setActionError(err instanceof Error ? err.message : "Something went wrong.");
   }
 
+  function handleImportHybridTailored(imported: {
+    resume: ResumeData;
+    company?: string;
+    role?: string;
+    rationale?: string;
+  }) {
+    if (!activeVersion) return;
+    setActionError(null);
+    pushUndoSnapshot(activeVersion.id, activeVersion.resume);
+
+    const nextCompany = imported.company || activeVersion.company || "Target";
+    const nextRole =
+      imported.role || imported.resume.header.title || activeVersion.role || "Role";
+    const rationaleText =
+      imported.rationale ||
+      "Imported tailored resume from Gemini App and auto-fitted to 1 page.";
+
+    const assistantMsg: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: `Imported from Gemini App for ${nextCompany} — ${nextRole}. ${rationaleText}`,
+      timestamp: Date.now(),
+    };
+
+    updateActiveVersion((v) => ({
+      ...v,
+      company: nextCompany,
+      role: nextRole,
+      resume: imported.resume,
+      chatHistory: [...v.chatHistory, assistantMsg],
+    }));
+
+    setIsJdExpanded(false);
+  }
+
   async function handleGenerateTailored() {
     if (!activeVersion) return;
     setActionError(null);
@@ -317,6 +370,7 @@ export default function App() {
           baseResume: sourceBase,
           jobDescription: activeVersion.jobDescription,
           pageSize: activeVersion.pageSize,
+          model: selectedModel,
         },
         sessionApiKey
       );
@@ -373,6 +427,7 @@ export default function App() {
           jobDescription: activeVersion.jobDescription || undefined,
           instruction,
           history: nextHistory,
+          model: selectedModel,
         },
         sessionApiKey
       );
@@ -409,6 +464,7 @@ export default function App() {
           currentResume: activeVersion.resume,
           pageCount: currentAutoFit.numPages,
           pageSize: activeVersion.pageSize,
+          model: selectedModel,
         },
         sessionApiKey
       );
@@ -466,6 +522,10 @@ export default function App() {
 
   const canUndo = Boolean(activeVersion && (undoStacks[activeVersion.id]?.length ?? 0) > 0);
   const apiReady = Boolean(health?.geminiConfigured || sessionApiKey.trim());
+  const selectedModelMeta = useMemo(
+    () => GEMINI_MODELS.find((m) => m.id === selectedModel) ?? GEMINI_MODELS[0],
+    [selectedModel]
+  );
 
   const versionLabel = activeVersion
     ? [activeVersion.company || "New Resume", activeVersion.role].filter(Boolean).join(" · ")
@@ -630,19 +690,25 @@ export default function App() {
               </span>
             </button>
 
-            {health && !apiReady ? (
-              <button
-                type="button"
-                id="api-key-status-btn"
-                onClick={() => setIsApiKeyModalOpen(true)}
-                aria-label="Configure Gemini API key"
-                title="Configure Gemini API key"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-amber-300 bg-amber-50 text-xs font-medium text-amber-900 whitespace-nowrap transition hover:bg-amber-100 md:w-auto md:px-2.5"
-              >
+            <button
+              type="button"
+              id="api-key-status-btn"
+              onClick={() => setIsApiKeyModalOpen(true)}
+              aria-label="AI Model and API Settings"
+              title={`Model: ${selectedModelMeta.label}${apiReady ? " (API Ready)" : " (No API key set)"}`}
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1 rounded-lg border text-xs font-medium whitespace-nowrap transition md:w-auto md:px-2.5 ${
+                apiReady
+                  ? "border-[#E3E0D8] bg-white text-[#161615] hover:bg-[#F6F5F1]"
+                  : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+              }`}
+            >
+              {apiReady ? (
+                <Cpu className="h-3.5 w-3.5 shrink-0 text-[#1B4332]" />
+              ) : (
                 <KeyRound className="h-3.5 w-3.5 shrink-0 text-amber-700" />
-                <span className="hidden md:inline">API Key</span>
-              </button>
-            ) : null}
+              )}
+              <span className="hidden md:inline">{selectedModelMeta.shortLabel}</span>
+            </button>
 
             {/* Desktop Letter / A4 Selector */}
             {activeVersion ? (
@@ -914,20 +980,33 @@ export default function App() {
                       <span className="min-w-0 flex-1 truncate text-[11px] text-[#6B6860]">
                         {baseResume ? `Base: ${baseResume.header.name}` : "No base resume saved"}
                       </span>
-                      <button
-                        type="button"
-                        id="generate-tailored-btn"
-                        onClick={() => void handleGenerateTailored()}
-                        disabled={isTailoring || activeVersion.jobDescription.trim().length < 30}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#1B4332] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {isTailoring ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Sparkles className="h-3.5 w-3.5" />
-                        )}
-                        {isTailoring ? "Tailoring…" : "Generate"}
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          id="hybrid-tailor-btn"
+                          onClick={() => setIsHybridModalOpen(true)}
+                          disabled={activeVersion.jobDescription.trim().length < 30}
+                          title="Copy prompt for Gemini App (Neon High) and paste JSON back"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#1B4332]/30 bg-white px-2.5 py-2 text-xs font-semibold text-[#1B4332] whitespace-nowrap transition hover:bg-[#1B4332]/6 disabled:cursor-not-allowed disabled:opacity-45 sm:px-3"
+                        >
+                          <Copy className="h-3.5 w-3.5 shrink-0" />
+                          <span>Gemini App</span>
+                        </button>
+                        <button
+                          type="button"
+                          id="generate-tailored-btn"
+                          onClick={() => void handleGenerateTailored()}
+                          disabled={isTailoring || activeVersion.jobDescription.trim().length < 30}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#1B4332] px-3 py-2 text-xs font-semibold text-white whitespace-nowrap shadow-xs transition hover:bg-[#143326] disabled:cursor-not-allowed disabled:opacity-50 sm:px-3.5"
+                        >
+                          {isTailoring ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3.5 w-3.5" />
+                          )}
+                          {isTailoring ? "Tailoring…" : "Generate"}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ) : null}
@@ -952,16 +1031,28 @@ export default function App() {
 
               {/* Chat-Based Iteration Area */}
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                <div className="flex shrink-0 items-center justify-between px-3 pt-2.5 pb-1 sm:px-4 sm:pt-3 sm:pb-1.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6860]">
-                    Live Chat Editor
-                  </span>
+                <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2.5 pb-1 sm:px-4 sm:pt-3 sm:pb-1.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6860] whitespace-nowrap">
+                      Live Chat Editor
+                    </span>
+                    <button
+                      type="button"
+                      id="chat-model-badge-btn"
+                      onClick={() => setIsApiKeyModalOpen(true)}
+                      title="Change Gemini API model"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFDCD4] bg-white px-2 py-0.5 text-[10px] font-medium text-[#44423D] whitespace-nowrap transition hover:border-[#1B4332]/40 hover:text-[#1B4332]"
+                    >
+                      <Cpu className="h-2.5 w-2.5 text-[#1B4332]" />
+                      <span>{selectedModelMeta.shortLabel}</span>
+                    </button>
+                  </div>
                   {canUndo ? (
                     <button
                       type="button"
                       id="undo-edit-btn"
                       onClick={handleUndo}
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-[#57544E] transition hover:bg-[#ECEAE2] hover:text-[#161615]"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-[#57544E] transition hover:bg-[#ECEAE2] hover:text-[#161615]"
                     >
                       <RotateCcw className="h-3 w-3" />
                       Undo
@@ -973,9 +1064,9 @@ export default function App() {
                 <div className="studio-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-2 sm:px-4">
                   {activeVersion.chatHistory.length === 0 ? (
                     <div className="rounded-xl border border-[#E8E5DD] bg-white p-3 text-xs leading-relaxed text-[#57544E] sm:p-3.5">
-                      Paste a job description above and tap <strong>Generate</strong>, or type any
-                      targeted edit request below. Gemini updates your resume JSON and re-renders
-                      the 1-page PDF live.
+                      Paste a job description above and tap <strong>Gemini App</strong> (copy prompt
+                      for Neon High &amp; paste back) or <strong>Generate</strong> (API). Use this
+                      chat anytime for fast selective edits or 1-page trimming.
                     </div>
                   ) : (
                     activeVersion.chatHistory.map((msg) => (
@@ -1113,6 +1204,7 @@ export default function App() {
             open={isBaseModalOpen}
             baseResume={baseResume}
             sessionApiKey={sessionApiKey}
+            selectedModel={selectedModel}
             onSave={handleSaveBaseResume}
             onClose={() => setIsBaseModalOpen(false)}
             onNeedApiKey={() => setIsApiKeyModalOpen(true)}
@@ -1121,11 +1213,26 @@ export default function App() {
 
         {isApiKeyModalOpen ? (
           <ApiKeyModal
+            key={`api-${selectedModel}-${sessionApiKey ? "set" : "empty"}`}
             open={isApiKeyModalOpen}
             serverConfigured={Boolean(health?.geminiConfigured)}
             sessionApiKey={sessionApiKey}
+            selectedModel={selectedModel}
+            onSelectModel={setSelectedModel}
             onSaveSessionKey={setSessionApiKey}
             onClose={() => setIsApiKeyModalOpen(false)}
+          />
+        ) : null}
+
+        {isHybridModalOpen && activeVersion ? (
+          <HybridImportModal
+            key={`hybrid-${activeVersion.id}`}
+            open={isHybridModalOpen}
+            baseResume={baseResume ?? activeVersion.resume}
+            jobDescription={activeVersion.jobDescription}
+            pageSize={activeVersion.pageSize}
+            onImport={handleImportHybridTailored}
+            onClose={() => setIsHybridModalOpen(false)}
           />
         ) : null}
 

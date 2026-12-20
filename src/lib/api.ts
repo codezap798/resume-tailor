@@ -1,4 +1,4 @@
-import type { ChatMessage, PageSize, ResumeData } from "../../shared/resume.ts";
+import type { ChatMessage, GeminiModelId, PageSize, ResumeData } from "../../shared/resume.ts";
 
 export interface HealthResponse {
   ok: boolean;
@@ -63,9 +63,14 @@ export async function fetchApiHealth(): Promise<HealthResponse> {
 
 export async function parseResumeText(
   rawText: string,
-  sessionApiKey?: string
-): Promise<{ resume: ResumeData }> {
-  return apiPost<{ resume: ResumeData }>("/api/parse", { rawText }, sessionApiKey);
+  sessionApiKey?: string,
+  model?: GeminiModelId
+): Promise<{ resume: ResumeData; model?: string }> {
+  return apiPost<{ resume: ResumeData; model?: string }>(
+    "/api/parse",
+    { rawText, model },
+    sessionApiKey
+  );
 }
 
 export async function tailorResume(
@@ -73,11 +78,13 @@ export async function tailorResume(
     baseResume: ResumeData;
     jobDescription: string;
     pageSize: PageSize;
+    model?: GeminiModelId;
   },
   sessionApiKey?: string
 ): Promise<{
   resume: ResumeData;
   meta: { company: string; role: string; rationale: string };
+  model?: string;
 }> {
   return apiPost("/api/tailor", params, sessionApiKey);
 }
@@ -89,9 +96,10 @@ export async function editResumeViaChat(
     jobDescription?: string;
     instruction: string;
     history?: ChatMessage[];
+    model?: GeminiModelId;
   },
   sessionApiKey?: string
-): Promise<{ resume: ResumeData; reply: string }> {
+): Promise<{ resume: ResumeData; reply: string; model?: string }> {
   return apiPost("/api/edit", params, sessionApiKey);
 }
 
@@ -100,8 +108,9 @@ export async function trimResumeToOnePage(
     currentResume: ResumeData;
     pageCount: number;
     pageSize: PageSize;
+    model?: GeminiModelId;
   },
   sessionApiKey?: string
-): Promise<{ resume: ResumeData; reply: string }> {
+): Promise<{ resume: ResumeData; reply: string; model?: string }> {
   return apiPost("/api/trim", params, sessionApiKey);
 }

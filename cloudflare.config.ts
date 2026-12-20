@@ -22,7 +22,7 @@ export default {
       runWorkerFirst: ["/api/*"],
     },
     env: {
-      GEMINI_MODEL: { type: "text", value: "gemini-2.5-flash" },
+      GEMINI_MODEL: { type: "text", value: "gemini-4-hydrogen" },
       GEMINI_API_KEY: { type: "secret" },
     },
   },

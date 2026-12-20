@@ -1,13 +1,14 @@
 import {
   BULLET_MAX_CHARS,
+  DEFAULT_GEMINI_MODEL,
   SUMMARY_MAX_CHARS,
+  isValidGeminiModel,
   normalizeResumeData,
   type ChatMessage,
   type PageSize,
 } from "../shared/resume.ts";
 
 const MAX_REQUEST_BYTES = 120_000;
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 
 interface GeminiApiError {
   error?: {
@@ -20,7 +21,7 @@ interface GeminiApiError {
 interface GeminiGenerateResponse {
   candidates?: Array<{
     content?: {
-      parts?: Array<{ text?: string }>;
+      parts?: Array<{ text?: string; thought?: boolean }>;
     };
     finishReason?: string;
   }>;
@@ -169,6 +170,13 @@ function resolveApiKey(request: Request, env: Env): string {
   );
 }
 
+function resolveModel(requestedModel: unknown, env: Env): string {
+  if (isValidGeminiModel(requestedModel)) return requestedModel;
+  const envModel = env.GEMINI_MODEL?.trim();
+  if (envModel && isValidGeminiModel(envModel)) return envModel;
+  return DEFAULT_GEMINI_MODEL;
+}
+
 async function callGeminiJson<T>(options: {
   apiKey: string;
   model: string;
@@ -180,6 +188,17 @@ async function callGeminiJson<T>(options: {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     options.model
   )}:generateContent?key=${encodeURIComponent(options.apiKey)}`;
+
+  const isGemini3Or4 =
+    options.model.startsWith("gemini-3") || options.model.startsWith("gemini-4");
+
+  const generationConfig: Record<string, unknown> = {
+    responseMimeType: "application/json",
+    responseSchema: options.responseSchema,
+  };
+  if (!isGemini3Or4 && typeof options.temperature === "number") {
+    generationConfig.temperature = options.temperature;
+  }
 
   const response = await fetch(url, {
     method: "POST",
@@ -194,11 +213,7 @@ async function callGeminiJson<T>(options: {
           parts: [{ text: options.userPrompt }],
         },
       ],
-      generationConfig: {
-        temperature: options.temperature ?? 0.25,
-        responseMimeType: "application/json",
-        responseSchema: options.responseSchema,
-      },
+      generationConfig,
     }),
   });
 
@@ -216,7 +231,12 @@ async function callGeminiJson<T>(options: {
     throw new HttpError(response.status === 429 ? 429 : 502, code, message);
   }
 
-  const text = body.candidates?.[0]?.content?.parts?.[0]?.text;
+  const parts = body.candidates?.[0]?.content?.parts ?? [];
+  const answerPart =
+    parts.find((part) => typeof part.text === "string" && part.text.trim() && !part.thought) ??
+    parts.find((part) => typeof part.text === "string" && part.text.trim());
+  const text = answerPart?.text;
+
   if (!text) {
     throw new HttpError(
       502,
@@ -257,7 +277,10 @@ HARD 1-PAGE CHARACTER BUDGETS (MANDATORY):
 `.trim();
 
 async function handleParse(request: Request, env: Env, apiKey: string): Promise<Response> {
-  const { rawText } = await readJsonBody<{ rawText?: string }>(request);
+  const { rawText, model: requestedModel } = await readJsonBody<{
+    rawText?: string;
+    model?: string;
+  }>(request);
   const cleaned = typeof rawText === "string" ? rawText.trim() : "";
 
   if (cleaned.length < 30) {
@@ -268,7 +291,7 @@ async function handleParse(request: Request, env: Env, apiKey: string): Promise<
     );
   }
 
-  const model = env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const model = resolveModel(requestedModel, env);
   const parsed = await callGeminiJson<unknown>({
     apiKey,
     model,
@@ -283,7 +306,7 @@ ${BUDGET_RULES}`,
   });
 
   const resume = normalizeResumeData(parsed);
-  return jsonResponse({ resume });
+  return jsonResponse({ resume, model });
 }
 
 async function handleTailor(request: Request, env: Env, apiKey: string): Promise<Response> {
@@ -291,6 +314,7 @@ async function handleTailor(request: Request, env: Env, apiKey: string): Promise
     baseResume?: unknown;
     jobDescription?: string;
     pageSize?: PageSize;
+    model?: string;
   }>(request);
 
   const baseResume = normalizeResumeData(body.baseResume);
@@ -305,7 +329,7 @@ async function handleTailor(request: Request, env: Env, apiKey: string): Promise
     );
   }
 
-  const model = env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const model = resolveModel(body.model, env);
   const result = await callGeminiJson<{
     resume: unknown;
     company?: string;
@@ -328,6 +352,7 @@ ${BUDGET_RULES}`,
   const resume = normalizeResumeData(result.resume);
   return jsonResponse({
     resume,
+    model,
     meta: {
       company: (result.company || "").trim() || "Target",
       role: (result.role || "").trim() || resume.header.title || "Role",
@@ -345,6 +370,7 @@ async function handleEdit(request: Request, env: Env, apiKey: string): Promise<R
     jobDescription?: string;
     instruction?: string;
     history?: ChatMessage[];
+    model?: string;
   }>(request);
 
   const currentResume = normalizeResumeData(body.currentResume);
@@ -362,7 +388,7 @@ async function handleEdit(request: Request, env: Env, apiKey: string): Promise<R
         .join("\n")
     : "";
 
-  const model = env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const model = resolveModel(body.model, env);
   const result = await callGeminiJson<{ resume: unknown; reply?: string }>({
     apiKey,
     model,
@@ -387,6 +413,7 @@ ${BUDGET_RULES}`,
   const resume = normalizeResumeData(result.resume);
   return jsonResponse({
     resume,
+    model,
     reply: (result.reply || "").trim() || "Applied your requested edits to the resume.",
   });
 }
@@ -396,13 +423,14 @@ async function handleTrim(request: Request, env: Env, apiKey: string): Promise<R
     currentResume?: unknown;
     pageCount?: number;
     pageSize?: PageSize;
+    model?: string;
   }>(request);
 
   const currentResume = normalizeResumeData(body.currentResume);
   const pageCount = Math.max(2, Number(body.pageCount) || 2);
   const pageSize: PageSize = body.pageSize === "A4" ? "A4" : "LETTER";
 
-  const model = env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const model = resolveModel(body.model, env);
   const result = await callGeminiJson<{ resume: unknown; reply?: string }>({
     apiKey,
     model,
@@ -426,6 +454,7 @@ ${BUDGET_RULES}`,
   const resume = normalizeResumeData(result.resume);
   return jsonResponse({
     resume,
+    model,
     reply:
       (result.reply || "").trim() ||
       "Trimmed verbose bullets and optional sections to bring the resume back to 1 page.",
@@ -446,7 +475,7 @@ export default {
         return jsonResponse({
           ok: true,
           geminiConfigured: Boolean(env.GEMINI_API_KEY?.trim()),
-          model: env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
+          model: resolveModel(undefined, env),
         });
       }
 

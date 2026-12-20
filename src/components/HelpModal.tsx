@@ -20,17 +20,17 @@ const STEPS = [
   {
     icon: FileUp,
     title: "1. Save your Base Resume (one-time)",
-    body: "Tap Base in the top bar, then upload your resume (.pdf, .txt, .md, or .json) or paste plain text. Tap Parse into Base JSON and Save Base Resume. You can update it anytime as your experience changes.",
+    body: "Tap Base in the top bar, upload your resume (.pdf, .txt, .md, or .json) or paste plain text, then either tap Copy Prompt for Gemini App (no API key needed) or Parse with API, and Save Base Resume.",
   },
   {
     icon: Sparkles,
-    title: "2. Tailor to any Job Description",
-    body: "Tap + to start a new tailored resume, paste the plain text of a job posting from LinkedIn or a company careers page, and tap Generate. Gemini tailors your summary, bullets, and skills truthfully to that role.",
+    title: "2. Draft with Gemini App (Neon) or 1-Tap API",
+    body: "Tap + for a new version and paste a job description. Tap Gemini App to copy a ready-made prompt for Neon High on your Gemini Pro plan and paste the JSON reply back — or tap Generate to run directly via API.",
   },
   {
     icon: MessageSquareText,
-    title: "3. Refine with Live Chat",
-    body: 'Ask for targeted edits in plain English — like "Make bullet 2 more metric-focused" or "Swap Figma for ISO 27001 governance". Use Undo anytime to step back.',
+    title: "3. Refine with Live Chat (Free-Tier API)",
+    body: 'Use the Live Chat Editor for fast selective edits (like "Make bullet 2 more metric-focused"). Tap the AI Settings icon in the top bar to switch between free thinking models (Hydrogen, 3.8 Flash) or Neon.',
   },
   {
     icon: Eye,
@@ -40,7 +40,7 @@ const STEPS = [
   {
     icon: Scissors,
     title: "5. Handle Overflow with 1 Tap",
-    body: "If your resume still spills past 1 page at 9.2pt, an amber overflow banner appears. Tap Trim to 1 Page to have Gemini tighten verbose bullets and drop optional sections automatically.",
+    body: "If your resume still spills past 1 page at 9.2pt, an amber overflow banner appears. Tap Trim to 1 Page to have your selected Gemini API model tighten verbose bullets automatically.",
   },
   {
     icon: Download,

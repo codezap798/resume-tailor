@@ -1,5 +1,8 @@
 import {
+  DEFAULT_GEMINI_MODEL,
+  isValidGeminiModel,
   normalizeResumeData,
+  type GeminiModelId,
   type ResumeData,
   type TailoredVersion,
 } from "../../shared/resume.ts";
@@ -7,6 +10,7 @@ import {
 const BASE_RESUME_KEY = "folio_base_resume_v1";
 const VERSIONS_KEY = "folio_tailored_versions_v1";
 const ACTIVE_VERSION_KEY = "folio_active_version_id_v1";
+const SELECTED_MODEL_KEY = "folio_selected_model_v1";
 
 export function loadBaseResume(): ResumeData | null {
   try {
@@ -86,4 +90,18 @@ export function saveActiveVersionId(id: string | null): void {
   } else {
     window.localStorage.removeItem(ACTIVE_VERSION_KEY);
   }
+}
+
+export function loadSelectedModel(): GeminiModelId {
+  try {
+    const saved = window.localStorage.getItem(SELECTED_MODEL_KEY);
+    if (isValidGeminiModel(saved)) return saved;
+    return DEFAULT_GEMINI_MODEL;
+  } catch {
+    return DEFAULT_GEMINI_MODEL;
+  }
+}
+
+export function saveSelectedModel(model: GeminiModelId): void {
+  window.localStorage.setItem(SELECTED_MODEL_KEY, model);
 }
