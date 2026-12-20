@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ChevronDown,
@@ -26,9 +26,14 @@ import {
   type ResumeData,
   type TailoredVersion,
 } from "../shared/resume.ts";
-import { ApiKeyModal } from "./components/ApiKeyModal.tsx";
-import { BaseResumeModal } from "./components/BaseResumeModal.tsx";
 import { PdfPreviewPane } from "./components/PdfPreviewPane.tsx";
+
+const ApiKeyModal = lazy(() =>
+  import("./components/ApiKeyModal.tsx").then((m) => ({ default: m.ApiKeyModal }))
+);
+const BaseResumeModal = lazy(() =>
+  import("./components/BaseResumeModal.tsx").then((m) => ({ default: m.BaseResumeModal }))
+);
 import {
   editResumeViaChat,
   fetchApiHealth,
@@ -905,24 +910,30 @@ export default function App() {
       </main>
 
       {/* Base Resume Setup Modal */}
-      <BaseResumeModal
-        key={isBaseModalOpen ? "base-open" : "base-closed"}
-        open={isBaseModalOpen}
-        baseResume={baseResume}
-        sessionApiKey={sessionApiKey}
-        onSave={handleSaveBaseResume}
-        onClose={() => setIsBaseModalOpen(false)}
-        onNeedApiKey={() => setIsApiKeyModalOpen(true)}
-      />
+      <Suspense fallback={null}>
+        {isBaseModalOpen ? (
+          <BaseResumeModal
+            key="base-open"
+            open={isBaseModalOpen}
+            baseResume={baseResume}
+            sessionApiKey={sessionApiKey}
+            onSave={handleSaveBaseResume}
+            onClose={() => setIsBaseModalOpen(false)}
+            onNeedApiKey={() => setIsApiKeyModalOpen(true)}
+          />
+        ) : null}
 
-      {/* API Key Status / Optional Session Key Modal */}
-      <ApiKeyModal
-        open={isApiKeyModalOpen}
-        serverConfigured={Boolean(health?.geminiConfigured)}
-        sessionApiKey={sessionApiKey}
-        onSaveSessionKey={setSessionApiKey}
-        onClose={() => setIsApiKeyModalOpen(false)}
-      />
+        {/* API Key Status / Optional Session Key Modal */}
+        {isApiKeyModalOpen ? (
+          <ApiKeyModal
+            open={isApiKeyModalOpen}
+            serverConfigured={Boolean(health?.geminiConfigured)}
+            sessionApiKey={sessionApiKey}
+            onSaveSessionKey={setSessionApiKey}
+            onClose={() => setIsApiKeyModalOpen(false)}
+          />
+        ) : null}
+      </Suspense>
     </div>
   );
 }
