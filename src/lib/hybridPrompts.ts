@@ -22,6 +22,7 @@ const RESUME_SCHEMA_EXAMPLE = `{
       "role": "Role Title",
       "dates": "2022 – Present",
       "location": "City, Country",
+      "companyIntro": "Optional 1-line company description (omit if none).",
       "bullets": [
         "Action verb + concrete impact/metric (<= ${BULLET_MAX_CHARS} chars)."
       ]
@@ -39,6 +40,7 @@ const RESUME_SCHEMA_EXAMPLE = `{
 const STRICT_BUDGET_BLOCK = `HARD 1-PAGE RULES (MANDATORY):
 - summary: strictly <= ${SUMMARY_MAX_CHARS} characters (2 crisp sentences max).
 - Every experience[].bullets item: strictly <= ${BULLET_MAX_CHARS} characters (1–2 lines, strong action verb + metric/outcome). No leading "•" or "-".
+- experience[].companyIntro: OPTIONAL 1-line italic company context (e.g., product type/scale). Keep it separate from bullets[], or omit it if tight on 1-page space.
 - Curate 8–12 high-impact bullets total across roles so the resume fits cleanly on 1 page.
 - skills: 3–4 compact categories with concise, JD-aligned skill names.
 - projects_or_certs: OPTIONAL. Include at most 1–2 concise items ONLY if highly relevant; otherwise return [].
@@ -60,6 +62,7 @@ const BASE_RESUME_SCHEMA_EXAMPLE = `{
       "role": "Full Role Title",
       "dates": "2022 – Present",
       "location": "City, Country",
+      "companyIntro": "Optional 1-line company description/tagline if present (do NOT put this in bullets).",
       "bullets": [
         "Every single bullet verbatim from the resume (only strip leading bullet symbol)."
       ]
@@ -77,6 +80,7 @@ const BASE_RESUME_SCHEMA_EXAMPLE = `{
 const LOSSLESS_BASE_PARSE_RULES = `LOSSLESS EXTRACTION RULES (MANDATORY):
 - This is the candidate's MASTER BASE RESUME — the complete source of truth used to pick content for future tailored 1-page resumes.
 - DO NOT trim, shorten, summarize, paraphrase, or drop ANY content.
+- If a role has a 1-line italic company description/tagline (e.g. "B2B pharma platform with 125K+ MAU."), put it in experience[].companyIntro — NOT in bullets[].
 - Keep EVERY bullet point from EVERY role verbatim (only remove leading "•", "-", or "*" symbols and fix awkward PDF line breaks).
 - Keep EVERY skill category and EVERY individual skill/tool (do not merge or drop categories).
 - Preserve full company names, role titles (including parentheticals like "prev. UX Designer"), dates, locations, links, and education details (including GPA/city).

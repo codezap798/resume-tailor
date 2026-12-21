@@ -123,6 +123,13 @@ function createStyles(preset: DensityPreset) {
       fontSize: preset.metaSize,
       color: "#475569",
     },
+    companyIntroText: {
+      fontFamily: "Helvetica-Oblique",
+      fontSize: preset.metaSize,
+      color: "#475569",
+      marginTop: 1.5,
+      marginBottom: 1.5,
+    },
     bulletList: {
       marginTop: 2.2,
     },
@@ -290,6 +297,10 @@ export function ResumePdfDocument({
                       {[exp.dates, exp.location].filter(Boolean).join(" · ")}
                     </Text>
                   </View>
+
+                  {exp.companyIntro ? (
+                    <Text style={styles.companyIntroText}>{exp.companyIntro}</Text>
+                  ) : null}
 
                   {exp.bullets.length > 0 ? (
                     <View style={styles.bulletList}>

@@ -55,6 +55,7 @@ const RESUME_JSON_SCHEMA = {
           role: { type: "STRING" },
           dates: { type: "STRING" },
           location: { type: "STRING" },
+          companyIntro: { type: "STRING" },
           bullets: { type: "ARRAY", items: { type: "STRING" } },
         },
       },
@@ -269,6 +270,7 @@ const BUDGET_RULES = `
 HARD 1-PAGE CHARACTER BUDGETS (MANDATORY):
 - summary: strictly <= ${SUMMARY_MAX_CHARS} characters (2 concise sentences max).
 - Every bullet in experience[].bullets: strictly <= ${BULLET_MAX_CHARS} characters (1–2 crisp lines, strong action verb + concrete outcome/metric).
+- experience[].companyIntro: OPTIONAL 1-line italic company context (e.g., product type/scale). Keep it separate from bullets[], or omit it if tight on 1-page space.
 - Keep total experience bullets tightly curated (typically 8–12 total bullets across roles) so the entire resume fits comfortably on a SINGLE page.
 - skills: 3–4 compact categories with concise, JD-aligned skill names.
 - projects_or_certs: OPTIONAL. Include at most 1–2 concise items ONLY if space allows and they add high relevance; otherwise return an empty array [].
@@ -302,6 +304,7 @@ This is the user's MASTER BASE RESUME — it will be used as the complete source
 
 LOSSLESS EXTRACTION RULES (MANDATORY):
 - DO NOT shorten, paraphrase, summarize, or drop the summary, bullets, skills, tools, GPA, locations, or projects/certifications.
+- If a role has a 1-line italic company description/tagline (e.g. "B2B pharma platform with 125K+ MAU."), put it in experience[].companyIntro — NOT in bullets[].
 - Keep EVERY single bullet point from every role verbatim (only strip leading "•", "-", or "*" bullet symbols and normalize line breaks).
 - Keep EVERY skill category and EVERY individual skill/tool listed in the resume (do not merge or drop categories).
 - Keep full company names, role titles (including parentheticals like "prev. UX Designer"), dates, locations, links, and education details (e.g. GPA, location inside year/degree).

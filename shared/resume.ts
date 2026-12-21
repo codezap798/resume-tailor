@@ -76,6 +76,7 @@ export interface ResumeExperience {
   role: string;
   dates: string;
   location: string;
+  companyIntro?: string;
   bullets: string[];
 }
 
@@ -169,13 +170,17 @@ export function normalizeResumeData(input: unknown): ResumeData {
   const experience: ResumeExperience[] = Array.isArray(raw.experience)
     ? raw.experience
         .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
-        .map((item) => ({
-          company: asCleanString(item.company),
-          role: asCleanString(item.role),
-          dates: asCleanString(item.dates),
-          location: asCleanString(item.location),
-          bullets: asStringArray(item.bullets),
-        }))
+        .map((item) => {
+          const companyIntro = asCleanString(item.companyIntro);
+          return {
+            company: asCleanString(item.company),
+            role: asCleanString(item.role),
+            dates: asCleanString(item.dates),
+            location: asCleanString(item.location),
+            ...(companyIntro ? { companyIntro } : {}),
+            bullets: asStringArray(item.bullets),
+          };
+        })
         .filter((item) => item.company || item.role || item.bullets.length > 0)
     : [];
 
