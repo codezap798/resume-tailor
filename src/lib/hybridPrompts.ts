@@ -44,14 +44,53 @@ const STRICT_BUDGET_BLOCK = `HARD 1-PAGE RULES (MANDATORY):
 - projects_or_certs: OPTIONAL. Include at most 1–2 concise items ONLY if highly relevant; otherwise return [].
 - 100% TRUTHFUL: Never fabricate employers, titles, degrees, dates, or metrics not grounded in the base resume.`;
 
-export function buildHybridBaseParsePrompt(rawResumeText: string): string {
-  return `You are an expert ATS resume parser. Convert the raw resume below into STRICT valid JSON for Folio (a 1-page ATS resume builder).
+const BASE_RESUME_SCHEMA_EXAMPLE = `{
+  "header": {
+    "name": "Full Name",
+    "title": "Current Role Title",
+    "location": "City, Country",
+    "email": "email@example.com",
+    "phone": "+1 555-0100",
+    "links": ["linkedin.com/in/handle", "github.com/handle"]
+  },
+  "summary": "Full summary verbatim from the resume (do NOT shorten or drop sentences).",
+  "experience": [
+    {
+      "company": "Full Company Name",
+      "role": "Full Role Title",
+      "dates": "2022 – Present",
+      "location": "City, Country",
+      "bullets": [
+        "Every single bullet verbatim from the resume (only strip leading bullet symbol)."
+      ]
+    }
+  ],
+  "skills": [
+    { "category": "Exact Category Name", "items": ["Every", "Skill", "And", "Tool"] }
+  ],
+  "education": [
+    { "school": "University", "degree": "Full Degree", "year": "2018 - 2022 · City | GPA: 8.6" }
+  ],
+  "projects_or_certs": []
+}`;
 
-${STRICT_BUDGET_BLOCK}
+const LOSSLESS_BASE_PARSE_RULES = `LOSSLESS EXTRACTION RULES (MANDATORY):
+- This is the candidate's MASTER BASE RESUME — the complete source of truth used to pick content for future tailored 1-page resumes.
+- DO NOT trim, shorten, summarize, paraphrase, or drop ANY content.
+- Keep EVERY bullet point from EVERY role verbatim (only remove leading "•", "-", or "*" symbols and fix awkward PDF line breaks).
+- Keep EVERY skill category and EVERY individual skill/tool (do not merge or drop categories).
+- Preserve full company names, role titles (including parentheticals like "prev. UX Designer"), dates, locations, links, and education details (including GPA/city).
+- Put any projects, certifications, awards, or publications into projects_or_certs (otherwise return []).
+- NEVER fabricate details not present in the raw resume.`;
+
+export function buildHybridBaseParsePrompt(rawResumeText: string): string {
+  return `You are a lossless ATS resume parser. Your ONLY job is to convert the raw resume below into STRICT valid JSON for Folio without losing or shortening any information.
+
+${LOSSLESS_BASE_PARSE_RULES}
 
 OUTPUT FORMAT:
 Return ONLY a single valid JSON object inside a \`\`\`json code block (no extra prose) matching this exact schema:
-${RESUME_SCHEMA_EXAMPLE}
+${BASE_RESUME_SCHEMA_EXAMPLE}
 
 RAW RESUME TEXT:
 ${rawResumeText.trim()}`;

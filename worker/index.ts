@@ -297,12 +297,18 @@ async function handleParse(request: Request, env: Env, apiKey: string): Promise<
     model,
     temperature: 0.1,
     responseSchema: RESUME_JSON_SCHEMA,
-    systemInstruction: `You are an expert ATS resume parser. Extract the user's raw resume text into the exact JSON schema.
-Preserve all truthful work history, metrics, skills, education, and links.
-Normalize dates cleanly (e.g. "2022 – Present" or "Jan 2021 – Mar 2023").
-Clean up bullet prefixes (do not start bullet strings with "•" or "-").
-${BUDGET_RULES}`,
-    userPrompt: `Parse the following raw resume into structured JSON:\n\n${cleaned}`,
+    systemInstruction: `You are a lossless ATS resume parser. Your ONLY job is to convert the user's raw resume text into the exact JSON schema without losing, summarizing, shortening, or dropping ANY information.
+This is the user's MASTER BASE RESUME — it will be used as the complete source of truth for tailoring future 1-page resumes, so it is expected to be longer than 1 page.
+
+LOSSLESS EXTRACTION RULES (MANDATORY):
+- DO NOT shorten, paraphrase, summarize, or drop the summary, bullets, skills, tools, GPA, locations, or projects/certifications.
+- Keep EVERY single bullet point from every role verbatim (only strip leading "•", "-", or "*" bullet symbols and normalize line breaks).
+- Keep EVERY skill category and EVERY individual skill/tool listed in the resume (do not merge or drop categories).
+- Keep full company names, role titles (including parentheticals like "prev. UX Designer"), dates, locations, links, and education details (e.g. GPA, location inside year/degree).
+- Put any projects, certifications, awards, or publications into projects_or_certs (otherwise return []).
+- NEVER fabricate employers, degrees, dates, metrics, or details not present in the raw text.
+- Return valid JSON matching the exact schema with no markdown fences or extra commentary outside JSON fields.`,
+    userPrompt: `Convert the following raw resume into complete, lossless structured JSON:\n\n${cleaned}`,
   });
 
   const resume = normalizeResumeData(parsed);
