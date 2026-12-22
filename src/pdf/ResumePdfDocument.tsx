@@ -1,6 +1,23 @@
-import { Document, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Font, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { PageSize, ResumeData } from "../../shared/resume.ts";
 import { DENSITY_PRESETS, type DensityPreset } from "./densityPresets.ts";
+
+// Prevent awkward mid-word hyphenation (e.g. "Stake-holder") on wrapped lines.
+Font.registerHyphenationCallback((word) => [word]);
+
+// Built-in PDF Type1 Helvetica uses WinAnsiEncoding; replace common unsupported Unicode
+// symbols (e.g. "→", "≥", "≤", "₹") so they never render as garbled apostrophes/boxes.
+function sanitizePdfText(raw: string): string {
+  return raw
+    .replace(/\s*[→⟶➜⇒]\s*/g, " to ")
+    .replace(/\s*[←⟵⇐]\s*/g, " <- ")
+    .replace(/≥/g, ">=")
+    .replace(/≤/g, "<=")
+    .replace(/≈/g, "~")
+    .replace(/₹\s*/g, "INR ")
+    .replace(/[✓✔]/g, "")
+    .replace(/\u00A0/g, " ");
+}
 
 interface ResumePdfDocumentProps {
   data: ResumeData;
@@ -15,7 +32,7 @@ function formatLinkHref(raw: string): string {
 }
 
 function formatLinkLabel(raw: string): string {
-  return raw.trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  return sanitizePdfText(raw.trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, ""));
 }
 
 function createStyles(preset: DensityPreset) {
@@ -209,17 +226,17 @@ export function ResumePdfDocument({
 
   const contactItems: Array<{ key: string; label: string; href?: string }> = [];
   if (data.header.location) {
-    contactItems.push({ key: "loc", label: data.header.location });
+    contactItems.push({ key: "loc", label: sanitizePdfText(data.header.location) });
   }
   if (data.header.email) {
     contactItems.push({
       key: "email",
-      label: data.header.email,
+      label: sanitizePdfText(data.header.email),
       href: `mailto:${data.header.email}`,
     });
   }
   if (data.header.phone) {
-    contactItems.push({ key: "phone", label: data.header.phone });
+    contactItems.push({ key: "phone", label: sanitizePdfText(data.header.phone) });
   }
   data.header.links.forEach((link, idx) => {
     contactItems.push({
@@ -238,17 +255,19 @@ export function ResumePdfDocument({
 
   return (
     <Document
-      title={`${data.header.name || "Resume"} - ${data.header.title || "Resume"}`}
-      author={data.header.name || "Candidate"}
+      title={`${sanitizePdfText(data.header.name || "Resume")} - ${sanitizePdfText(data.header.title || "Resume")}`}
+      author={sanitizePdfText(data.header.name || "Candidate")}
       creator="1-Page AI Resume Tailor"
     >
       <Page size={pageSize} style={styles.page}>
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.nameRow}>
-            <Text style={styles.name}>{data.header.name || "Your Name"}</Text>
+            <Text style={styles.name}>{sanitizePdfText(data.header.name || "Your Name")}</Text>
           </View>
-          {data.header.title ? <Text style={styles.title}>{data.header.title}</Text> : null}
+          {data.header.title ? (
+            <Text style={styles.title}>{sanitizePdfText(data.header.title)}</Text>
+          ) : null}
           {contactItems.length > 0 ? (
             <View style={styles.metaRow}>
               {contactItems.map((item, idx) => (
@@ -271,7 +290,7 @@ export function ResumePdfDocument({
         {hasSummary ? (
           <View style={styles.firstSection}>
             <Text style={styles.sectionHeading}>Summary</Text>
-            <Text style={styles.summaryText}>{data.summary}</Text>
+            <Text style={styles.summaryText}>{sanitizePdfText(data.summary)}</Text>
           </View>
         ) : null}
 
@@ -288,18 +307,18 @@ export function ResumePdfDocument({
                 >
                   <View style={styles.rowBetween}>
                     <Text style={{ flex: 1 }}>
-                      <Text style={styles.roleText}>{exp.role}</Text>
+                      <Text style={styles.roleText}>{sanitizePdfText(exp.role)}</Text>
                       {exp.company ? (
-                        <Text style={styles.companyText}> — {exp.company}</Text>
+                        <Text style={styles.companyText}> — {sanitizePdfText(exp.company)}</Text>
                       ) : null}
                     </Text>
                     <Text style={styles.datesText}>
-                      {[exp.dates, exp.location].filter(Boolean).join(" · ")}
+                      {sanitizePdfText([exp.dates, exp.location].filter(Boolean).join(" · "))}
                     </Text>
                   </View>
 
                   {exp.companyIntro ? (
-                    <Text style={styles.companyIntroText}>{exp.companyIntro}</Text>
+                    <Text style={styles.companyIntroText}>{sanitizePdfText(exp.companyIntro)}</Text>
                   ) : null}
 
                   {exp.bullets.length > 0 ? (
@@ -314,7 +333,7 @@ export function ResumePdfDocument({
                           }
                         >
                           <Text style={styles.bulletGlyph}>•</Text>
-                          <Text style={styles.bulletText}>{bullet}</Text>
+                          <Text style={styles.bulletText}>{sanitizePdfText(bullet)}</Text>
                         </View>
                       ))}
                     </View>
@@ -336,9 +355,9 @@ export function ResumePdfDocument({
               >
                 <Text style={styles.skillText}>
                   {group.category ? (
-                    <Text style={styles.skillCategory}>{group.category}: </Text>
+                    <Text style={styles.skillCategory}>{sanitizePdfText(group.category)}: </Text>
                   ) : null}
-                  {group.items.join(", ")}
+                  {sanitizePdfText(group.items.join(", "))}
                 </Text>
               </View>
             ))}
@@ -359,10 +378,12 @@ export function ResumePdfDocument({
                 }
               >
                 <Text style={{ flex: 1 }}>
-                  <Text style={styles.roleText}>{edu.school}</Text>
-                  {edu.degree ? <Text style={styles.companyText}> — {edu.degree}</Text> : null}
+                  <Text style={styles.roleText}>{sanitizePdfText(edu.school)}</Text>
+                  {edu.degree ? (
+                    <Text style={styles.companyText}> — {sanitizePdfText(edu.degree)}</Text>
+                  ) : null}
                 </Text>
-                {edu.year ? <Text style={styles.datesText}>{edu.year}</Text> : null}
+                {edu.year ? <Text style={styles.datesText}>{sanitizePdfText(edu.year)}</Text> : null}
               </View>
             ))}
           </View>
@@ -380,10 +401,14 @@ export function ResumePdfDocument({
                 }
               >
                 <Text style={{ flex: 1 }}>
-                  <Text style={styles.roleText}>{item.name}</Text>
-                  {item.detail ? <Text style={styles.companyText}> — {item.detail}</Text> : null}
+                  <Text style={styles.roleText}>{sanitizePdfText(item.name)}</Text>
+                  {item.detail ? (
+                    <Text style={styles.companyText}> — {sanitizePdfText(item.detail)}</Text>
+                  ) : null}
                 </Text>
-                {item.date ? <Text style={styles.datesText}>{item.date}</Text> : null}
+                {item.date ? (
+                  <Text style={styles.datesText}>{sanitizePdfText(item.date)}</Text>
+                ) : null}
               </View>
             ))}
           </View>

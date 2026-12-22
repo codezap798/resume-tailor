@@ -337,7 +337,7 @@ export default function App() {
     const assistantMsg: ChatMessage = {
       id: crypto.randomUUID(),
       role: "assistant",
-      content: `Imported from Gemini App for ${nextCompany} — ${nextRole}. ${rationaleText}`,
+      content: `Imported from Gemini App for ${nextCompany} — ${nextRole}.\n${rationaleText}`,
       timestamp: Date.now(),
     };
 
@@ -380,7 +380,7 @@ export default function App() {
       const assistantMsg: ChatMessage = {
         id: crypto.randomUUID(),
         role: "assistant",
-        content: `Tailored for ${result.meta.company} — ${result.meta.role}. ${result.meta.rationale}`,
+        content: `Tailored for ${result.meta.company} — ${result.meta.role}.\n${result.meta.rationale}`,
         timestamp: Date.now(),
       };
 
@@ -1081,7 +1081,7 @@ export default function App() {
                               : "border border-[#E6E3DB] bg-white text-[#242320] shadow-2xs"
                           }`}
                         >
-                          <p>{msg.content}</p>
+                          <p className="whitespace-pre-line">{msg.content}</p>
                           {msg.role === "assistant" ? (
                             <button
                               type="button"

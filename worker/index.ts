@@ -1,12 +1,15 @@
 import {
-  BULLET_MAX_CHARS,
   DEFAULT_GEMINI_MODEL,
-  SUMMARY_MAX_CHARS,
   isValidGeminiModel,
   normalizeResumeData,
   type ChatMessage,
   type PageSize,
 } from "../shared/resume.ts";
+import {
+  EDIT_BUDGET_RULES,
+  LOSSLESS_BASE_PARSE_RULES,
+  buildTailorSystemInstruction,
+} from "../shared/prompts.ts";
 
 const MAX_REQUEST_BYTES = 120_000;
 
@@ -266,17 +269,8 @@ async function callGeminiJson<T>(options: {
   }
 }
 
-const BUDGET_RULES = `
-HARD 1-PAGE CHARACTER BUDGETS (MANDATORY):
-- summary: strictly <= ${SUMMARY_MAX_CHARS} characters (2 concise sentences max).
-- Every bullet in experience[].bullets: strictly <= ${BULLET_MAX_CHARS} characters (1–2 crisp lines, strong action verb + concrete outcome/metric).
-- experience[].companyIntro: OPTIONAL 1-line italic company context (e.g., product type/scale). Keep it separate from bullets[], or omit it if tight on 1-page space.
-- Keep total experience bullets tightly curated (typically 8–12 total bullets across roles) so the entire resume fits comfortably on a SINGLE page.
-- skills: 3–4 compact categories with concise, JD-aligned skill names.
-- projects_or_certs: OPTIONAL. Include at most 1–2 concise items ONLY if space allows and they add high relevance; otherwise return an empty array [].
-- NEVER fabricate employers, degrees, dates, or fake metrics that contradict the base resume. Only reframe, sharpen, prioritize, and align truthful details from the base resume.
-- Return valid JSON matching the exact schema with no markdown fences or extra commentary outside JSON fields.
-`.trim();
+const JSON_ONLY_RULE =
+  "Return valid JSON matching the exact schema with no markdown fences or extra commentary outside JSON fields.";
 
 async function handleParse(request: Request, env: Env, apiKey: string): Promise<Response> {
   const { rawText, model: requestedModel } = await readJsonBody<{
@@ -300,17 +294,9 @@ async function handleParse(request: Request, env: Env, apiKey: string): Promise<
     temperature: 0.1,
     responseSchema: RESUME_JSON_SCHEMA,
     systemInstruction: `You are a lossless ATS resume parser. Your ONLY job is to convert the user's raw resume text into the exact JSON schema without losing, summarizing, shortening, or dropping ANY information.
-This is the user's MASTER BASE RESUME — it will be used as the complete source of truth for tailoring future 1-page resumes, so it is expected to be longer than 1 page.
 
-LOSSLESS EXTRACTION RULES (MANDATORY):
-- DO NOT shorten, paraphrase, summarize, or drop the summary, bullets, skills, tools, GPA, locations, or projects/certifications.
-- If a role has a 1-line italic company description/tagline (e.g. "B2B pharma platform with 125K+ MAU."), put it in experience[].companyIntro — NOT in bullets[].
-- Keep EVERY single bullet point from every role verbatim (only strip leading "•", "-", or "*" bullet symbols and normalize line breaks).
-- Keep EVERY skill category and EVERY individual skill/tool listed in the resume (do not merge or drop categories).
-- Keep full company names, role titles (including parentheticals like "prev. UX Designer"), dates, locations, links, and education details (e.g. GPA, location inside year/degree).
-- Put any projects, certifications, awards, or publications into projects_or_certs (otherwise return []).
-- NEVER fabricate employers, degrees, dates, metrics, or details not present in the raw text.
-- Return valid JSON matching the exact schema with no markdown fences or extra commentary outside JSON fields.`,
+${LOSSLESS_BASE_PARSE_RULES}
+- ${JSON_ONLY_RULE}`,
     userPrompt: `Convert the following raw resume into complete, lossless structured JSON:\n\n${cleaned}`,
   });
 
@@ -349,12 +335,7 @@ async function handleTailor(request: Request, env: Env, apiKey: string): Promise
     model,
     temperature: 0.25,
     responseSchema: TAILOR_RESPONSE_SCHEMA,
-    systemInstruction: `You are a precision executive resume editor specializing in strict 1-page ATS-safe resumes (${pageSize}).
-Given a candidate's Base Resume JSON and a target Job Description:
-1. Extract the target "company" and "role" cleanly (short strings suitable for a PDF filename like "Stripe" and "Staff Frontend Engineer").
-2. Tailor header.title, summary, experience bullets, and skills ordering to mirror the JD's highest-priority keywords and competencies while remaining 100% truthful to the base resume.
-3. Provide a concise 1–2 sentence "rationale" summarizing the key tailoring changes made.
-${BUDGET_RULES}`,
+    systemInstruction: `${buildTailorSystemInstruction(pageSize)}\n- ${JSON_ONLY_RULE}`,
     userPrompt: `BASE RESUME JSON:\n${JSON.stringify(baseResume)}\n\nTARGET JOB DESCRIPTION:\n${jobDescription}`,
   });
 
@@ -407,7 +388,8 @@ async function handleEdit(request: Request, env: Env, apiKey: string): Promise<R
 Apply ONLY the user's requested edit(s) to CURRENT RESUME JSON while preserving all unaffected fields intact.
 Refer to BASE RESUME JSON (if provided) so you can pull truthful background details when asked to swap or emphasize other skills/experiences.
 Return the complete updated "resume" JSON and a brief, concrete 1–2 sentence "reply" confirming exactly what changed.
-${BUDGET_RULES}`,
+${EDIT_BUDGET_RULES}
+- ${JSON_ONLY_RULE}`,
     userPrompt: [
       `CURRENT RESUME JSON:\n${JSON.stringify(currentResume)}`,
       baseResume ? `BASE RESUME JSON (for truthful reference):\n${JSON.stringify(baseResume)}` : "",
@@ -448,13 +430,14 @@ async function handleTrim(request: Request, env: Env, apiKey: string): Promise<R
     systemInstruction: `You are a ruthless 1-page resume condenser.
 The rendered ${pageSize} PDF currently overflows onto ${pageCount} pages even at the minimum readable font size (9.2pt).
 Your job is to tighten the resume so it GUARANTEES fitting on 1 page while keeping maximum impact:
-1. Cut summary to <= 175 characters.
+1. Cut summary to <= 190 characters.
 2. Drop optional projects_or_certs (set to []) if present.
-3. Trim any bullet > 110 characters down to 1–2 tight lines, and remove the 1–2 least impactful bullets from older roles.
+3. Trim any bullet > 125 characters down to 1–2 tight lines, and remove the 1–2 least impactful bullets from older roles.
 4. Keep skills to 3 concise single-line categories.
-5. Preserve all key metrics, employer names, roles, and dates truthfully.
+5. Preserve all key metrics, employer names, roles, dates, and education credentials truthfully.
 Return the updated "resume" JSON and a short "reply" explaining what was trimmed.
-${BUDGET_RULES}`,
+${EDIT_BUDGET_RULES}
+- ${JSON_ONLY_RULE}`,
     userPrompt: `CURRENT OVERFLOWING RESUME JSON (${pageCount} pages on ${pageSize}):\n${JSON.stringify(
       currentResume
     )}`,

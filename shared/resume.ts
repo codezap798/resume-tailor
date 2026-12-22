@@ -1,5 +1,5 @@
-export const SUMMARY_MAX_CHARS = 220;
-export const BULLET_MAX_CHARS = 135;
+export const SUMMARY_MAX_CHARS = 265;
+export const BULLET_MAX_CHARS = 160;
 
 export type PageSize = "LETTER" | "A4";
 
