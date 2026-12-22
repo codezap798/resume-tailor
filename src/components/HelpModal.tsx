@@ -71,7 +71,7 @@ export function HelpModal({ open, onClose, onOpenBaseSetup }: HelpModalProps) {
                 How to Use Folio
               </h2>
               <p className="text-xs text-[#6B6860]">
-                Strict 1-page ATS resume tailoring in 6 quick steps
+                1-page ATS resume tailoring with honest JD gap checks in 6 quick steps
               </p>
             </div>
           </div>
